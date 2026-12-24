@@ -82,6 +82,7 @@ tests() {
   for x in $(seq 1 25); do   # eBGP may hold a new announcement for up to 30 s
     v hub -c 'show bgp ipv4 unicast neighbors 10.255.1.2 received-routes' | grep -q '192\.168\.77\.0' && break; sleep 2; done
   sleep 2; x=$(v hub -c 'show bgp ipv4 unicast neighbors 10.255.1.2 received-routes' | grep -c '192\.168\.77\.0'); y=$(hops hub 192.168.77.0/24)
+  [ "$x" -ge 1 ] || { echo "--- R5 diagnostics"; v br1 -c 'show ip route static'; v br1 -c 'show bgp ipv4 unicast 192.168.77.0/24'; v br1 -c 'show running-config' | grep -nE '77\.0|10\.255\.1\.1 '; v br1 -c 'show bgp ipv4 unicast neighbors 10.255.1.1 advertised-routes'; vtysh -N bl-br1 -c 'conf t' -c 'ip route 192.168.77.0/24 blackhole'; }
   res R5 $([ "$x" -ge 1 ] && { [ -z "$y" ] || [ "$y" = none ]; }; echo $?) "Hub refuses a route the branch does not own" "offered $x, installed ${y:-none}"
   v br1 -c 'conf t' -c 'router bgp 65211' -c 'address-family ipv4 unicast' -c 'neighbor 10.255.1.1 route-map TO-HUB out' -c 'no network 192.168.77.0/24' -c 'exit' -c 'exit' -c 'no ip route 192.168.77.0/24 blackhole' >/dev/null
   # branch 2 loses hub 2: hub 2 now knows branch 2 only through OSPF (tagged) and must not offer it to branch 1
@@ -93,8 +94,9 @@ tests() {
   x=$(outage silent on); y=$(core_next); res R8 "$([ "$(le "$x" 20)" = 0 ] && [ "$y" = 10.50.10.5 ]; echo $?)" "Hub 1 goes silent, no link-down signal" "$x s without replies, then next hop $y"
   silent off; settle; res R9 $? "Hub 1 returns and is preferred again" "next hop $(core_next)"
   for x in inet-hub mpls-hub inet-hub2 mpls-hub2; do n br1 ip link set $x down; done; sleep 5
+  n br1 ip route show default | grep -q port1 || BLIND=1   # without a default route this test would prove nothing
   y=$(n br1 cat /sys/class/net/port1/statistics/tx_packets); n h1 ping -c3 -W1 $CORE >/dev/null 2>&1; x=$?; y=$(( $(n br1 cat /sys/class/net/port1/statistics/tx_packets) - y ))
-  res R10 $([ $x != 0 ] && [ $y = 0 ]; echo $?) "All links down: company traffic does not follow the default route" "$y packets on the internet port"
+  res R10 $([ $x != 0 ] && [ $y = 0 ] && [ -z "${BLIND:-}" ]; echo $?) "All links down: company traffic does not follow the default route" "$y packets on the internet port, default route present: $([ -z "${BLIND:-}" ] && echo yes || echo no)"
   for x in inet-hub mpls-hub inet-hub2 mpls-hub2; do n br1 ip link set $x up; done; settle; res R11 $? "Everything recovers" "$(up_count) of 8 sessions"
 }
 
