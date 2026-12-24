@@ -210,3 +210,12 @@ def test_bgp_prefix_limits_hold_at_full_size():
 def test_files_on_disk_are_current():
     for f, t in OUT.items():
         assert (render.ROOT / f).read_text() == t, f"{f} is stale: run python3 render.py"
+
+
+def test_cisco_translation_matches_the_design():
+    sys.path.insert(0, str(render.ROOT / "vendors"))
+    import render_vendors
+    t = render_vendors.cisco()
+    assert (render.ROOT / "vendors/cisco-policy.txt").read_text() == t
+    assert f"latency {SOT['sla']['latency_ms']}" in t and "dscp 46" in t
+    assert t.index("preferred-color mpls") < t.index("preferred-color biz-internet")

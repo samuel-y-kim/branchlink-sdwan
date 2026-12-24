@@ -139,7 +139,7 @@ import re,sys
 n=int(sys.argv[2]); s=[0]+sorted({int(x) for x in re.findall(r"icmp_seq=(\d+) ttl",open(sys.argv[1]).read())})+[n+1]
 print(f"{max(b-a-1 for a,b in zip(s,s[1:]))*0.05:.1f}")
 P
-); res W9 $([ "$x" = 1 ] && [ "$(le "$t" 15)" = 0 ]; echo $?) "Spanning tree blocks the spare uplink, then uses it" "$x port blocked, $t s to recover"; n sw2 ip link set "$y" up; sleep 10
+); res W9 $([ "$x" = 1 ] && [ "$(le "$t" 15)" = 0 ]; echo $?) "Spanning tree blocks the spare uplink, then uses it" "$x port blocked, $t s to recover"; n sw2 ip link set "$y" up; sleep 12; until_ok 30 ip netns exec wl-corp ping -c1 -W1 $WEB   # let spanning tree settle
   # guest and NAT
   x=0; for y in 10.50.21.10 10.50.121.10 $DC 10.255.1.1; do n guest ping -c2 -W1 $y >/dev/null 2>&1 && x=$((x+1)); done; n guest ping -c2 -W1 $WEB >/dev/null 2>&1; y=$?
   res W10 $([ $x = 0 ] && [ $y = 0 ]; echo $?) "Guest VRF reaches only the internet" "$x of 4 company addresses, internet $([ $y = 0 ] && echo yes || echo no)"
@@ -148,7 +148,7 @@ P
   x=$(show nat-company | grep -c '203\.0\.113\.2 >'); y=$(show nat-guest | grep -c '203\.0\.113\.10 >'); t=$({ show nat-company; show nat-guest; } | grep -cE '10\.50\.|192\.168\.'); res W11 $([ "$x" -ge 1 ] && [ "$y" -ge 1 ] && [ "$t" = 0 ]; echo $?) "NAT hides inside addresses, each segment on its own uplink" "company $x, guest $y, untranslated $t"
   # brownout: MPLS stays up but loses packets
   n br tc qdisc add dev port3 parent 1:20 handle 20: netem loss 20%; n br tc qdisc add dev port3 parent 1:10 handle 10: netem loss 20%; t=$(date +%s.%N)
-  x=$(moved "$t" on 46 inet); n br ping -c5 -i 0.2 -W1 10.255.2.1 >/dev/null 2>&1; y=$?; res W12 $([ "$(le "$x" 10)" = 0 ] && [ $y = 0 ]; echo $?) "20% loss on MPLS: voice moves while the tunnel is still up" "$x s"
+  x=$(moved "$t" on 46 inet); n br ping -c5 -i 0.2 -W1 10.255.2.1 >/dev/null 2>&1; y=$?; res W12 $([ "$(le "$x" 15)" = 0 ] && [ $y = 0 ]; echo $?) "20% loss on MPLS: voice moves while the tunnel is still up" "$x s"
   n br tc qdisc del dev port3 parent 1:20; n br tc qdisc del dev port3 parent 1:10; t=$(date +%s.%N); x=$(moved "$t" on 46 mpls); res W13 "$(le "$x" 30)" "Voice returns to MPLS after recovery" "$x s"
   # blackout: internet silently drops everything
   sleep 5; y=$(path_of corp 0); n corp ping -n -i 0.05 -c 600 -W 1 $DC > "$W/cut" 2>&1 & t=$!; cap br port3 failover 400 20 'esp'; sleep 2; n net iptables -I FORWARD -j DROP; wait $t

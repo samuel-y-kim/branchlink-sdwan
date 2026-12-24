@@ -1,0 +1,73 @@
+! Cisco Catalyst SD-WAN centralized policy, rendered from sot.yml by vendors/render_vendors.py
+! NOT LOADED ON A CONTROLLER. A translation of the BranchLink intent, for review only.
+policy
+ sla-class SLA-ALL
+  loss    2
+  latency 100
+  jitter  30
+ !
+ app-route-policy BRANCHLINK-AAR
+  vpn-list COMPANY
+   sequence 10
+    match
+     dscp 46
+    !
+    action
+     sla-class SLA-ALL preferred-color mpls
+     backup-sla-preferred-color biz-internet
+    !
+   !
+   sequence 20
+    match
+     source-ip 0.0.0.0/0
+    !
+    action
+     sla-class SLA-ALL preferred-color biz-internet
+     backup-sla-preferred-color mpls
+    !
+   !
+ !
+ control-policy PREFER-HUB-1
+  sequence 10
+   match route
+    site-list HUB
+   !
+   action accept
+    set
+     preference 200
+    !
+   !
+  !
+  sequence 20
+   match route
+    site-list HUB2
+   !
+   action accept
+    set
+     preference 100
+    !
+   !
+  !
+  default-action accept
+ !
+ lists
+  vpn-list COMPANY
+   vpn 10
+  !
+  site-list HUB
+   site-id 1
+  !
+  site-list HUB2
+   site-id 2
+  !
+  site-list BRANCHES
+   site-id 101-132
+  !
+ !
+!
+apply-policy
+ site-list BRANCHES
+  app-route-policy BRANCHLINK-AAR
+  control-policy PREFER-HUB-1 out
+ !
+!

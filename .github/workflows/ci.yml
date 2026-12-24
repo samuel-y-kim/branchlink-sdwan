@@ -16,6 +16,7 @@ jobs:
       - run: python3 render.py --check
       - run: python3 simulate.py --check
       - run: python3 capacity.py --check
+      - run: python3 vendors/render_vendors.py --check
       - run: pytest -q
   routing-lab:
     runs-on: ubuntu-24.04
