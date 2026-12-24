@@ -21,8 +21,8 @@
 | 1 | Load the branch's hub-side tunnels, peers and probes | Existing branches' BGP sessions unchanged | Restore the hub backup |
 | 2 | Load the branch config with the LAN port down | Device reachable out of band | Power off; no traffic is on it |
 | 3 | Bring up both tunnels | 2 of 2 up, SLA in range for 5 min | Shut the tunnels |
-| 4 | Check BGP and route policy | Branch receives the DC and site LANs; hub receives only the branch LAN | Shut the BGP neighbors |
-| 5 | Move the LAN gateway to the FortiGate | Hosts reach the DC and the other branch | Move the gateway back to the old router |
+| 4 | Check BGP and route policy | Branch receives the DC and site networks; hub receives only the branch's corp, voice and loopback | Shut the BGP neighbors |
+| 5 | Move the corp, voice and guest gateways to the FortiGate | Corp and voice reach the DC and the other branch; guest reaches only the internet | Move the gateway back to the old router |
 | 6 | Run T3 and T5 for this branch | Pass criteria met | As step 5 |
 | 7 | Customer application check and sign-off | Signed | As step 5 |
 

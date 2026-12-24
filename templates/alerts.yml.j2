@@ -1,0 +1,29 @@
+# Rendered from sot.yml: alert limits are the same numbers the SD-WAN rules use.
+groups:
+  - name: wan
+    rules:
+      - alert: SiteUnreachable
+        expr: up{job="wan"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.instance }} does not answer SNMP", action: "Check both tunnels, then out-of-band access" }
+      - alert: TunnelDown
+        expr: fgVpnTunEntStatus == 1
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "A tunnel is down on {{ $labels.instance }}", action: "Confirm traffic moved, then open a carrier ticket" }
+      - alert: BgpPeerDown
+        expr: bgpPeerState != 6
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "BGP peer {{ $labels.bgpPeerRemoteAddr }} is not established", action: "Check the tunnel first, then BGP" }
+      - alert: WanLatencyHigh
+        expr: fgVWLHealthCheckLinkLatency > [[ sla.latency_ms ]]
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Link latency above target on {{ $labels.instance }}", action: "Compare both links, check for congestion" }
+      - alert: WanLossHigh
+        expr: fgVWLHealthCheckLinkPacketLoss > [[ sla.loss_pct ]]
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Packet loss above target on {{ $labels.instance }}", action: "Compare both links, open a carrier ticket" }

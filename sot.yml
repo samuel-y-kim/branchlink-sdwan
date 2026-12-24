@@ -7,17 +7,24 @@ transports:                      # order = branch index base; overlay /30s are c
 sla: { latency_ms: 100, jitter_ms: 30, loss_pct: 2, probe_ms: 500, fail_after: 5, recover_after: 10 }
 bgp: { keepalive: 5, holdtime: 15, max_prefix: 20 }
 ospf: { area: 0.0.0.0, tag: 65210 }
+segments:                        # VLANs on the LAN trunk (port2). VRF 0 = company, other VRFs are isolated
+  corp:  { vlan: 10, vrf: 0 }
+  voice: { vlan: 20, vrf: 0 }
+  guest: { vlan: 30, vrf: 30, lan: 192.168.30.0/24, ip: 192.168.30.1, uplink_port: port4, uplink: 10.50.3.0/24, uplink_gw: 10.50.3.1 }
+internet_services: [DNS, HTTP, HTTPS]   # what may leave through local internet breakout (source NAT)
+blackholes: [10.0.0.0/8, 172.16.0.0/12] # company ranges never follow the default route to the internet
+monitoring: { server: 172.16.20.50, snmp_user: wanmon }
 hub:
   name: hub
   asn: 65210
   loopback: 10.255.0.1
-  lan: 10.50.10.0/24
-  lan_ip: 10.50.10.4
+  corp:  { lan: 10.50.10.0/24, ip: 10.50.10.4 }
+  voice: { lan: 10.50.110.0/24, ip: 10.50.110.4 }
   underlay: { inet: 10.50.1.4, mpls: 10.50.2.4 }
   ospf_prefixes: [172.16.10.0/24, 172.16.20.0/24]   # data center prefixes learned from the core over OSPF
 branches:
-  - { name: br1, asn: 65211, loopback: 10.255.0.11, lan: 10.50.21.0/24, lan_ip: 10.50.21.4, underlay: { inet: 10.50.1.11, mpls: 10.50.2.11 } }
-  - { name: br2, asn: 65212, loopback: 10.255.0.12, lan: 10.50.22.0/24, lan_ip: 10.50.22.4, underlay: { inet: 10.50.1.12, mpls: 10.50.2.12 } }
+  - { name: br1, asn: 65211, loopback: 10.255.0.11, corp: { lan: 10.50.21.0/24, ip: 10.50.21.4 }, voice: { lan: 10.50.121.0/24, ip: 10.50.121.4 }, underlay: { inet: 10.50.1.11, mpls: 10.50.2.11 }, guest_uplink: 10.50.3.11 }
+  - { name: br2, asn: 65212, loopback: 10.255.0.12, corp: { lan: 10.50.22.0/24, ip: 10.50.22.4 }, voice: { lan: 10.50.122.0/24, ip: 10.50.122.4 }, underlay: { inet: 10.50.1.12, mpls: 10.50.2.12 }, guest_uplink: 10.50.3.12 }
 apps:                            # first match wins; prefer = transport order while the SLA is met
   - { id: 1, name: voice, dscp_tos: "0xb8", prefer: [mpls, inet], shaper: { guaranteed_kbps: 2000, max_kbps: 10000, priority: high } }
   - { id: 2, name: business, prefer: [inet, mpls], shaper: { guaranteed_kbps: 5000, max_kbps: 100000, priority: medium } }

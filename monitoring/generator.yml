@@ -1,0 +1,11 @@
+# Input for the snmp_exporter generator (needs FORTINET-CORE-MIB, FORTINET-FORTIGATE-MIB, BGP4-MIB).
+# Credentials are set on the monitoring server, never here.
+modules:
+  fortigate_wan:
+    walk: [fgVpnTunTable, fgVWLHealthCheckLinkTable, bgpPeerTable, ifXTable]
+    lookups:
+      - { source_indexes: [fgVWLHealthCheckLinkID], lookup: fgVWLHealthCheckLinkName }
+    overrides:   # these come back as text, so convert them to numbers for alerting
+      fgVWLHealthCheckLinkLatency: { regex_extracts: { "": [{ regex: "(.*)", value: "$1" }] } }
+      fgVWLHealthCheckLinkJitter: { regex_extracts: { "": [{ regex: "(.*)", value: "$1" }] } }
+      fgVWLHealthCheckLinkPacketLoss: { regex_extracts: { "": [{ regex: "(.*)", value: "$1" }] } }

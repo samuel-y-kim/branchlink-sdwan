@@ -10,6 +10,9 @@
 | 4 | A branch cannot inject another site's routes | Hub accepts only that branch's own LAN |
 | 5 | Data center routes reach branches | OSPF to BGP at the hub, filtered |
 | 6 | A new branch is a small, reviewed change | One line in `sot.yml`; CI checks the result |
+| 7 | Guests never reach company networks | Guest VLAN in its own VRF, with its own internet uplink |
+| 8 | Internet traffic does not cross the WAN | Local breakout with source NAT at each site |
+| 9 | Operations sees a problem before users call | SNMPv3 polling, syslog, and alerts at the same limits SD-WAN uses |
 
 ## Decisions
 
@@ -25,6 +28,15 @@ could not use it. So `ebgp-multipath` is on, and route maps filter routes but do
 
 **Tagged redistribution.** Branch routes entering OSPF get tag 65210. Anything with that tag is refused on the way back
 into BGP, so a second hub could be added without a routing loop.
+
+**Three VLANs, two VRFs.** Corp (10) and voice (20) share VRF 0. Guest (30) sits in VRF 30 with only its own uplink, so it has no
+route to company networks even if a firewall rule is wrong. Every branch reuses the same guest range, because it is never advertised.
+Carrying several VRFs across the overlay (one BGP table per customer or department) is a later extension.
+
+**NAT only at the internet edge.** Site-to-site traffic keeps its real addresses, which keeps logs and troubleshooting simple.
+
+**Blackhole routes for company ranges.** With local breakout there is a default route to the internet. If both tunnels fail,
+company traffic would follow it. Blackholes for 10.0.0.0/8 and 172.16.0.0/12 at distance 254 drop it instead.
 
 **Probes target the peer's loopback.** A probe to the tunnel address would miss a failure inside the far device.
 
@@ -44,5 +56,7 @@ honours them, which must be confirmed per carrier.
 
 - One hub, one FortiGate per site. Production needs an HA pair per critical site and a second hub.
 - `mpls` is a second subnet that stands in for a private WAN. No provider MPLS or label switching is involved.
+- VLAN tags do not pass between Azure VMs. The segment tests need a host that carries tagged frames, such as the CallOps Proxmox host.
+- Local breakout allows only DNS and web traffic, without deep inspection.
 - Pre-shared keys. Production should use certificates.
 - Firewall policies between sites allow all services so routing can be tested first. Tighten per application before real use.

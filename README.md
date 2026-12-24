@@ -1,7 +1,7 @@
 # BranchLink SD-WAN
 
 A hub-and-branch enterprise WAN design on FortiGate SD-WAN: two transports per site, application-aware path
-selection, BGP and OSPF route policy, QoS, and a cutover plan with rollback. Every device config is rendered from one file,
+selection, BGP and OSPF route policy, QoS, VLAN and VRF segmentation, NAT, WAN monitoring, and a cutover plan with rollback. Every device config is rendered from one file,
 [`sot.yml`](sot.yml).
 
 It follows the method of [callops-lab](https://github.com/samuel-y-kim/callops-lab) (one source of truth, tests in CI,
@@ -23,7 +23,7 @@ flowchart LR
 
 ```bash
 pip install -r requirements.txt
-python3 render.py          # sot.yml -> build/*.conf and docs/LLD.md
+python3 render.py          # sot.yml -> build/*.conf, monitoring/*.yml, docs/LLD.md
 pytest -q                  # design checks
 ```
 
@@ -39,13 +39,15 @@ probes, rules and route policy automatically.
 | `docs/test-plan.md` | Acceptance tests with pass criteria |
 | `docs/MOP-001-branch-cutover.md` | Cutover of one branch, with a rollback per step |
 | `build/` | Rendered FortiGate configs; pre-shared keys are placeholders |
-| `tests/` | Offline checks: addressing, mirrored tunnels, references, route leaks, failover coverage |
+| `monitoring/` | Prometheus targets and alerts (rendered), SNMP exporter input |
+| `tests/` | Offline checks: addressing, mirrored tunnels, references, route leaks, failover coverage, guest isolation, NAT scope |
 
 ## Phases
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Design, templates, offline tests, MOP, test plan | done |
-| 2 | Terraform: 3 FortiGate-VMs in Azure, two transport subnets, test hosts | next |
+| 1b | VLANs, VRFs, NAT, WAN monitoring | done (design) |
+| 2 | Terraform: 3 FortiGate-VMs, transport networks, test hosts. VLAN tests need the CallOps Proxmox host, because Azure does not carry VLAN tags | next |
 | 3 | Run the test plan, save evidence, fix what the devices reject | open |
 | 4 | Packet captures and a troubleshooting guide from real faults | open |

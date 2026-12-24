@@ -14,3 +14,7 @@ Status: not run. Save output under `evidence/T<n>/` and record the result here.
 | T8 | Redistribution loop | Check tag 65210 in OSPF and BGP | Tagged routes never return to BGP | |
 | T9 | QoS | iperf3 fills the link while voice-marked UDP runs | Voice loss below 1% | |
 | T10 | Packet proof | `diagnose sniffer packet any 'udp port 4500 or esp' 4` during T5 | Capture shows the switch between tunnels | |
+| T11 | Guest isolation | From guest, reach corp, voice, DC and the hub; then a website | Only the website works | |
+| T12 | NAT | Capture on the internet port during web access | Source is the site's uplink address; site-to-site traffic is not translated | |
+| T13 | No leak when the WAN is down | Shut both tunnels, ping the DC, capture on the internet port | No company-range packets leave | |
+| T14 | Monitoring | Shut one tunnel, then add 150 ms delay | TunnelDown and WanLatencyHigh fire, then clear | |
