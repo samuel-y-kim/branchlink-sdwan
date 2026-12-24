@@ -4,8 +4,8 @@ Status: not run. Save output under `evidence/T<n>/` and record the result here.
 
 | # | Test | How | Pass | Result |
 |---|---|---|---|---|
-| T1 | Tunnels up | `get vpn ipsec tunnel summary` | 4 of 4 at the hub | |
-| T2 | BGP up, routes correct | `get router info bgp summary`, `get router info routing-table bgp` | 4 sessions; branch routes show two next hops | |
+| T1 | Tunnels up | `get vpn ipsec tunnel summary` | 4 of 4 at each hub | |
+| T2 | BGP up, routes correct | `get router info bgp summary`, `get router info routing-table bgp` | 4 sessions; each hub shows two next hops per branch | |
 | T3 | Rules choose the right link | `diagnose sys sdwan service4`, traffic marked EF and unmarked | Voice on `mpls`, business on `inet` | |
 | T4 | Brownout | `tc netem` on the transport path: 20% loss on `mpls` | Voice moves to `inet`; tunnel stays up | |
 | T5 | Blackout | Cut one transport on the host during a 10/s ping | 5 s or less of loss | |
@@ -18,3 +18,4 @@ Status: not run. Save output under `evidence/T<n>/` and record the result here.
 | T12 | NAT | Capture on the internet port during web access | Source is the site's uplink address; site-to-site traffic is not translated | |
 | T13 | No leak when the WAN is down | Shut both tunnels, ping the DC, capture on the internet port | No company-range packets leave | |
 | T14 | Monitoring | Shut one tunnel, then add 150 ms delay | TunnelDown and WanLatencyHigh fire, then clear | |
+| T15 | Hub failure | Power off hub 1 during a 10/s ping (needs the fourth license) | 20 s or less of loss; traffic uses hub 2 | |

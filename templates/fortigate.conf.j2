@@ -18,6 +18,14 @@ config system interface
         set vlanid {{ segments[seg].vlan }}
         set ip {{ s[seg].ip }} {{ s[seg].lan | mask }}
         set allowaccess ping
+{% if s.is_hub %}
+        config vrrp
+            edit {{ segments[seg].vlan }}
+                set vrip {{ s[seg].vip }}
+                set priority {{ s.vrrp_priority }}
+            next
+        end
+{% endif %}
     next
 {% endfor %}
 {% if s.guest_uplink is defined %}
@@ -44,7 +52,7 @@ config system interface
 end
 config system zone
     edit "inside"
-        set intrazone {{ 'allow' if s.name == 'hub' else 'deny' }}
+        set intrazone {{ 'allow' if s.is_hub else 'deny' }}
         set interface "corp" "voice"
     next
 end
@@ -100,14 +108,14 @@ config system interface
 {% endfor %}
 end
 config firewall address
-{% for o in all_sites %}
+{% for o in lan_sites %}
 {% for seg in ['corp', 'voice'] %}
     edit "{{ seg }}-{{ o.name }}"
         set subnet {{ o[seg].lan }}
     next
 {% endfor %}
 {% endfor %}
-{% for p in hub.ospf_prefixes %}
+{% for p in dc.prefixes %}
     edit "dc-{{ loop.index }}"
         set subnet {{ p }}
     next
@@ -120,9 +128,9 @@ config firewall address
     next
 end
 config firewall addrgrp
-{% for o in all_sites %}
+{% for o in lan_sites %}
     edit "site-{{ o.name }}"
-        set member "corp-{{ o.name }}" "voice-{{ o.name }}"{% if o.name == 'hub' %}{% for p in hub.ospf_prefixes %} "dc-{{ loop.index }}"{% endfor %}{% endif %}
+        set member "corp-{{ o.name }}" "voice-{{ o.name }}"{% if o.name == 'dc' %}{% for p in dc.prefixes %} "dc-{{ loop.index }}"{% endfor %}{% endif %}
 
     next
 {% endfor %}
@@ -231,7 +239,7 @@ config firewall policy
         set action accept
         set logtraffic all
     next
-{% if s.name == 'hub' %}
+{% if s.is_hub %}
     edit 30
         set name "branch-to-branch"
         set srcintf "overlay"
@@ -256,7 +264,7 @@ config firewall policy
     next
     edit 41
         set name "snmp-polling"
-        set srcintf {% if s.name == 'hub' %}"inside"{% else %}"overlay"{% endif %}
+        set srcintf {% if s.is_hub %}"inside"{% else %}"overlay"{% endif %}
 
         set dstintf "lo0"
         set srcaddr "monitoring"
@@ -270,7 +278,7 @@ config firewall policy
         set name "inside-to-internet"
         set srcintf "inside"
         set dstintf "port1"
-        set srcaddr "site-{{ s.name }}"
+        set srcaddr "site-{{ 'dc' if s.is_hub else s.name }}"
         set dstaddr "all"
         set schedule "always"
         set service {% for x in internet_services %}"{{ x }}" {% endfor %}
@@ -370,7 +378,7 @@ config router route-map
         end
     next
 {% endfor %}
-{% if s.name == 'hub' %}
+{% if s.is_hub %}
     edit "OSPF-TO-BGP"
         config rule
             edit 1
@@ -384,11 +392,18 @@ config router route-map
     next
 {% endif %}
 end
-{% if s.name == 'hub' %}
+{% if s.is_hub %}
 config router ospf
     set router-id {{ s.loopback }}
     config area
         edit {{ ospf.area }}
+        next
+    end
+    config ospf-interface
+        edit "corp"
+            set interface "corp"
+            set hello-interval {{ ospf.hello }}
+            set dead-interval {{ ospf.dead }}
         next
     end
     config network
@@ -407,6 +422,7 @@ config router ospf
     end
     config redistribute "bgp"
         set status enable
+        set metric {{ s.ospf_metric }}
         set routemap "BGP-TO-OSPF"
     end
 end
@@ -437,7 +453,7 @@ config router bgp
         next
 {% endfor %}
     end
-{% if s.name == 'hub' %}
+{% if s.is_hub %}
     config redistribute "ospf"
         set status enable
         set route-map "OSPF-TO-BGP"

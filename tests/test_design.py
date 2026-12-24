@@ -4,19 +4,20 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import pytest, render
 
 SOT, SITES, OUT = render.outputs()
-HUB, BRANCHES = SITES[0], SITES[1:]
+HUBS, BRANCHES = [s for s in SITES if s["is_hub"]], [s for s in SITES if not s["is_hub"]]
+HUB = HUBS[0]
 CONF = {s["name"]: OUT[f"build/{s['name']}.conf"] for s in SITES}
 ids = [s["name"] for s in SITES]
 
 
 def test_no_overlapping_networks():
-    nets = [s[k]["lan"] for s in SITES for k in ("corp", "voice")] + [SOT["segments"]["guest"][k] for k in ("lan", "uplink")] + SOT["hub"]["ospf_prefixes"] + [t[k] for t in SOT["transports"] for k in ("overlay", "underlay")] + ["10.255.0.0/24"]
+    nets = [s[k]["lan"] for s in [HUB, *BRANCHES] for k in ("corp", "voice")] + [SOT["segments"]["guest"][k] for k in ("lan", "uplink")] + SOT["dc"]["prefixes"] + [t[k] for t in SOT["transports"] for k in ("overlay", "underlay")] + ["10.255.0.0/24"]
     for a, b in itertools.combinations(map(ip.ip_network, nets), 2):
         assert not a.overlaps(b), f"{a} overlaps {b}"
 
 
 def test_unique_asn_loopback_underlay():
-    for vals in ([s["asn"] for s in SITES], [s["loopback"] for s in SITES], [u for s in SITES for u in s["underlay"].values()]):
+    for vals in ([s["asn"] for s in [HUB, *BRANCHES]], [s["corp"]["ip"] for s in SITES], [s["loopback"] for s in SITES], [u for s in SITES for u in s["underlay"].values()]):
         assert len(vals) == len(set(vals))
     for s in SITES:
         for k in ("corp", "voice"):
@@ -26,9 +27,10 @@ def test_unique_asn_loopback_underlay():
 
 
 def test_tunnels_mirror_each_other():
-    by_ip = {t["local_ip"]: (HUB, t) for t in HUB["tunnels"]}
+    by_ip = {t["local_ip"]: (h, t) for h in HUBS for t in h["tunnels"]}
+    assert len(by_ip) == len(HUBS) * len(BRANCHES) * len(SOT["transports"])
     for b in BRANCHES:
-        assert len(b["tunnels"]) == len(SOT["transports"]) >= 2, "each site needs two paths"
+        assert len(b["tunnels"]) == len(HUBS) * len(SOT["transports"]) and len(SOT["transports"]) >= 2, "each site needs two paths to each hub"
         for t in b["tunnels"]:
             site, m = by_ip[t["peer_ip"]]
             assert m["peer_ip"] == t["local_ip"] and m["psk"] == t["psk"]
@@ -81,20 +83,21 @@ def test_rules_can_fail_over(s):
 def test_voice_and_business_prefer_different_links():
     names = {t["id"]: t["name"].split("-")[0] for t in BRANCHES[0]["tunnels"]}
     first = {r["name"]: names[r["members"][0]] for r in BRANCHES[0]["rules"]}
-    assert first == {"voice": "mpls", "business": "inet"}
+    assert first == {f"{a}-{h['name']}": t for h in HUBS for a, t in (("voice", "mpls"), ("business", "inet"))}
 
 
 def test_hub_accepts_only_each_branchs_own_lan():
     for b in BRANCHES:
         own = [b["corp"]["lan"], b["voice"]["lan"], b["loopback"] + "/32"]
-        assert HUB["prefix_lists"][f"FROM-{b['name'].upper()}"] == own
+        assert all(h["prefix_lists"][f"FROM-{b['name'].upper()}"] == own for h in HUBS)
         assert b["prefix_lists"]["TO-HUB"] == own and not set(own) & set(b["prefix_lists"]["FROM-HUB"])
 
 
 def test_redistribution_loop_is_tagged():
-    c, tag = CONF["hub"], SOT["ospf"]["tag"]
-    assert f"set set-tag {tag}" in c
-    assert re.search(rf"set action deny\s+set match-tag {tag}", c)
+    tag = SOT["ospf"]["tag"]
+    for h in HUBS:
+        c = CONF[h["name"]]
+        assert f"set set-tag {tag}" in c and re.search(rf"set action deny\s+set match-tag {tag}", c)
     assert all("config router ospf" not in CONF[b["name"]] for b in BRANCHES)
 
 
@@ -113,8 +116,8 @@ def test_adding_a_branch_scales():
     sot = copy.deepcopy(SOT)
     sot["branches"].append(dict(name="br3", asn=65213, loopback="10.255.0.13", corp=dict(lan="10.50.23.0/24", ip="10.50.23.4"), voice=dict(lan="10.50.123.0/24", ip="10.50.123.4"), guest_uplink="10.50.3.13", underlay=dict(inet="10.50.1.13", mpls="10.50.2.13")))
     sites, links = render.model(sot)
-    assert len(sites) == 4 and len(links) == 6 and len({l["net"] for l in links}) == 6
-    assert len(sites[0]["tunnels"]) == 6
+    assert len(sites) == 5 and len(links) == 12 and len({l["net"] for l in links}) == 12
+    assert len(sites[0]["tunnels"]) == len(sites[1]["tunnels"]) == 6
 
 
 def block(conf, start):
@@ -140,13 +143,13 @@ def test_guest_is_isolated():
         assert "guest" not in block(c, "config system zone")
     for s in SITES:
         assert all(g["lan"] not in p for p in s["prefix_lists"].values()), "guest network advertised"
-    assert 'edit "guest"' not in CONF["hub"]
+    assert all('edit "guest"' not in CONF[h["name"]] for h in HUBS)
 
 
 def test_nat_only_toward_the_internet():
     for name, c in CONF.items():
         nat = {n for n, p in policies(c).items() if "set nat enable" in p}
-        assert nat == ({"inside-to-internet"} if name == "hub" else {"inside-to-internet", "guest-to-internet"})
+        assert nat == ({"inside-to-internet"} if name.startswith("hub") else {"inside-to-internet", "guest-to-internet"})
 
 
 def test_company_traffic_cannot_leak_to_the_internet():
@@ -169,7 +172,30 @@ def test_monitoring_matches_the_design():
         p = policies(c)["snmp-polling"]
         assert 'set srcaddr "monitoring"' in p and 'set service "SNMP"' in p
         assert "set security-level auth-priv" in c
-    assert any(ip.ip_address(SOT["monitoring"]["server"]) in ip.ip_network(p) for p in SOT["hub"]["ospf_prefixes"])
+    assert any(ip.ip_address(SOT["monitoring"]["server"]) in ip.ip_network(p) for p in SOT["dc"]["prefixes"])
+
+
+def test_hub_failover_is_ordered_and_symmetric():
+    """Branches and the core must pick the same hub, or replies reach a firewall with no session."""
+    order = [h["name"] for h in sorted(HUBS, key=lambda h: h["ospf_metric"])]
+    assert order == [h["name"] for h in HUBS] == [h["name"] for h in sorted(HUBS, key=lambda h: -h["vrrp_priority"])]
+    assert len({h["ospf_metric"] for h in HUBS}) == len(HUBS)
+    for b in BRANCHES:
+        by_id = {t["id"]: t["name"].split("-")[1] for t in b["tunnels"]}
+        seen = []
+        for r in b["rules"]:
+            hubs = {by_id[m] for m in r["members"]}
+            assert hubs == {r["peer"]}, "a rule mixes hubs"
+            if r["peer"] not in seen:
+                seen.append(r["peer"])
+            assert r["peer"] == seen[-1], "a later hub's rule comes before an earlier hub's"
+        assert seen == order
+    assert SOT["ospf"]["dead"] <= SOT["bgp"]["holdtime"]
+
+
+def test_each_tunnel_has_its_own_key():
+    keys = [t["psk"] for b in BRANCHES for t in b["tunnels"]]
+    assert len(keys) == len(set(keys))
 
 
 def test_files_on_disk_are_current():

@@ -7,8 +7,9 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 D=${BL_DIR:-/root/branchlink}; IMG=${BL_IMAGE:-$D/fortios.qcow2}; LIC=$D/lic; STORE=${BL_STORE:-tank}
 KEY=${BL_KEY:-/root/.ssh/id_rsa}; ISO=${BL_ISO:-/var/lib/vz/template/iso}
-SITES=(hub br1 br2); declare -A ID=([hub]=610 [br1]=611 [br2]=612) IP=([hub]=10.50.1.4 [br1]=10.50.1.11 [br2]=10.50.1.12)
+SITES=(hub br1 br2); declare -A ID=([hub]=610 [br1]=611 [br2]=612 [hub2]=613) IP=([hub]=10.50.1.4 [hub2]=10.50.1.5 [br1]=10.50.1.11 [br2]=10.50.1.12)
 CORE=172.16.10.1; NMS=172.16.20.50
+[ -s "$LIC/hub2.lic" ] && SITES+=(hub2)   # second hub joins the lab when a fourth license is there
 die() { echo "STOP: $*" >&2; exit 1; }
 fgt() { local h=$1; shift; timeout 40 ssh -n -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   -o ConnectTimeout=6 -o LogLevel=ERROR "admin@${IP[$h]}" "$@" 2>&1; }
@@ -38,7 +39,7 @@ packages() {
 secrets() {
   mkdir -p "$D" "$LIC"; chmod 700 "$D"
   [ -s "$D/secrets" ] && return
-  ( umask 077; for k in PSK_INET_BR1 PSK_MPLS_BR1 PSK_INET_BR2 PSK_MPLS_BR2 SNMP_AUTH SNMP_PRIV ADMIN_PW; do echo "$k=$(openssl rand -hex 16)"; done > "$D/secrets" )
+  ( umask 077; for k in PSK_{INET,MPLS}_BR{1,2}{,_HUB2} SNMP_AUTH SNMP_PRIV ADMIN_PW; do echo "$k=$(openssl rand -hex 16)"; done > "$D/secrets" )
 }
 
 networks() {
@@ -75,6 +76,9 @@ test_hosts() {
   local c=${BL_ROOT:-}/etc/frr/bl-core r=${BL_ROOT:-}/var/run/frr/bl-core
   mkdir -p $c $r; chown frr:frr $c $r
   cat > $c/ospfd.conf <<EOF
+interface eth0
+ ip ospf hello-interval 3
+ ip ospf dead-interval 12
 router ospf
  ospf router-id 10.50.10.1
  network 10.50.10.0/24 area 0
@@ -93,7 +97,7 @@ vm() { # site trunk
   cp "$LIC/$s.lic" "$w/openstack/content/0000"
   ( umask 077; genisoimage -quiet -R -V config-2 -o "$ISO/bl-$s.iso" "$w" ); rm -rf "$w"
   qm create "$id" --name "bl-$s" --tags branchlink --memory 2048 --cores 1 --cpu host --ostype l26 --scsihw virtio-scsi-pci --serial0 socket \
-    --net0 virtio,bridge=blinet --net1 "virtio,bridge=$2" --net2 virtio,bridge=blmpls $([ "$s" = hub ] || echo --net3 virtio,bridge=blguest) >/dev/null || die "VM $id"
+    --net0 virtio,bridge=blinet --net1 "virtio,bridge=$2" --net2 virtio,bridge=blmpls $([[ $s == hub* ]] || echo --net3 virtio,bridge=blguest) >/dev/null || die "VM $id"
   qm set "$id" --virtio0 "$STORE:0,import-from=$IMG" --ide2 "local:iso/bl-$s.iso,media=cdrom" --boot order=virtio0 >/dev/null || die "disk for $id"
   qm start "$id"; echo "  created bl-$s (VM $id)"
 }
@@ -101,7 +105,7 @@ vm() { # site trunk
 up() {
   echo "== preflight"; check || die "fix the MISSING lines, then run again. Nothing was created."
   packages; [ -f "$KEY.pub" ] || die "no SSH key at $KEY.pub"; secrets; networks; test_hosts
-  echo "== FortiGates"; vm hub bltrunk0; vm br1 bltrunk1; vm br2 bltrunk2
+  echo "== FortiGates"; vm hub bltrunk0; vm br1 bltrunk1; vm br2 bltrunk2; [ ${#SITES[@]} = 4 ] && vm hub2 bltrunk0
   for i in $(seq 1 40); do
     t=$(fgt hub 'get vpn ipsec tunnel summary' | grep -c 'selectors(total,up): 1/1'); echo "$(date +%T) hub tunnels up: $t/4"
     [ "$t" = 4 ] && break; sleep 15
@@ -126,9 +130,11 @@ path_of() { # namespace tos -> inet|mpls, from what leaves br1 while 1000-byte p
 wait_path() { local i; for i in $(seq 1 12); do [ "$(path_of "$1" "$2")" = "$3" ] && return 0; done; return 1; }
 lost() { sed -nE 's/^([0-9]+) packets transmitted, ([0-9]+) received.*/\1 \2/p' "$1" | awk '{print $1-$2}'; }
 
+wan() { local t a=(); for t in inet-hub mpls-hub inet-hub2 mpls-hub2; do a+=("edit $t" "set status $1" next); done; cli br1 "config system interface" "${a[@]}" end; }
+
 restore() { # undo every fault, also when a test is interrupted
   tc qdisc del dev "$(tap br1 2)" root 2>/dev/null; ip link set "$(tap br1 0)" up 2>/dev/null
-  cli br1 'config system interface' 'edit inet-hub' 'set status up' 'next' 'edit mpls-hub' 'set status up' 'next' 'end'
+  wan up; [ -n "${HUB_OFF:-}" ] && { qm start 610 >/dev/null; HUB_OFF=; }
   cli br1 'config router bgp' 'config neighbor' 'edit 10.255.1.1' 'set route-map-out TO-HUB' 'next' 'edit 10.255.2.1' 'set route-map-out TO-HUB' 'next' 'end' \
     'config network' 'delete 99' 'end' 'end'
 }
@@ -158,7 +164,7 @@ tests() {
   x=$(yes ns br1-guest curl -sm 8 -o /dev/null http://1.1.1.1); res T11 $([ $n = 0 ] && [ "$x" = 0 ]; echo $?) "guest reached $n of 4 company hosts, website=$([ "$x" = 0 ] && echo yes || echo no)"
   timeout 12 tcpdump -nni blinet -c 1 'tcp dst port 80 and dst host 1.1.1.1' > "$w/nat" 2>/dev/null & n=$!; sleep 2; ns br1-corp curl -sm 8 -o /dev/null http://1.1.1.1; wait $n
   res T12 $(yes grep -q "IP ${IP[br1]}\." "$w/nat") "web traffic leaves as ${IP[br1]}"
-  cli br1 'config system interface' 'edit inet-hub' 'set status down' 'next' 'edit mpls-hub' 'set status down' 'next' 'end'; sleep 20
+  wan down; sleep 20
   timeout 12 tcpdump -nni blinet "dst host $CORE" > "$w/leak" 2>/dev/null & n=$!; sleep 1
   x=$(yes ns br1-corp curl -sm 6 -o /dev/null http://$CORE); ns br1-corp ping -c 3 -W 1 $CORE >/dev/null 2>&1; wait $n
   res T13 $([ ! -s "$w/leak" ] && [ "$x" != 0 ]; echo $?) "WAN down: company packets seen on the internet link: $(wc -l < "$w/leak")"; restore; sleep 30
@@ -166,11 +172,15 @@ tests() {
   . "$D/secrets"; n=0; for a in 10.255.0.1 10.255.0.11 10.255.0.12; do
     ns core snmpget -v3 -l authPriv -u wanmon -a SHA-256 -A "$SNMP_AUTH" -x AES-256 -X "$SNMP_PRIV" -t 3 $a 1.3.6.1.2.1.1.5.0 >/dev/null 2>&1 && n=$((n+1)); done
   res T14a $([ $n = 3 ]; echo $?) "SNMPv3 answers from the monitoring address: $n/3 (alert firing is manual)"
+  if [ ${#SITES[@]} = 4 ]; then   # last, because the first hub needs minutes to boot again
+    ns br1-corp ping -i 0.1 -c 900 $CORE > "$w/hub" 2>&1 & n=$!; sleep 5; HUB_OFF=1; qm stop 610 >/dev/null; wait $n; n=$(lost "$w/hub")
+    res T15 $([ "${n:-999}" -le 200 ]; echo $?) "first hub powered off: ${n:-?} of 900 pings lost at 10/s"; restore
+  else echo "SKIP T15 | second hub needs a fourth license"; fi
   echo "== $P passed, $F failed, 2 manual (T9, T14 alerts)"; [ $F = 0 ]
 }
 
 down() {
-  for s in "${SITES[@]}"; do ours "${ID[$s]}" && { qm stop "${ID[$s]}" >/dev/null 2>&1; qm destroy "${ID[$s]}" --purge >/dev/null && echo "removed bl-$s"; }; rm -f "$ISO/bl-$s.iso"; done
+  for s in "${!ID[@]}"; do ours "${ID[$s]}" && { qm stop "${ID[$s]}" >/dev/null 2>&1; qm destroy "${ID[$s]}" --purge >/dev/null && echo "removed bl-$s"; }; rm -f "$ISO/bl-$s.iso"; done
   pkill -f -- '-N bl-core' ; for n in $(ip netns list | awk '/^bl-/{print $1}'); do ip netns del "$n"; done
   for b in blinet blguest; do iptables -D FORWARD -i $b ! -o $b -j BLLAB 2>/dev/null; iptables -D FORWARD -o $b -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null; done
   iptables -F BLLAB 2>/dev/null; iptables -X BLLAB 2>/dev/null; out=$(ip route show default | awk '{print $5; exit}')

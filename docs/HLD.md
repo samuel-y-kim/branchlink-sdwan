@@ -4,7 +4,7 @@
 
 | # | Requirement | How the design meets it |
 |---|---|---|
-| 1 | A site survives the loss of one transport | Two IPsec tunnels per branch, one per transport |
+| 1 | A site survives the loss of one transport or one hub | Two IPsec tunnels per branch to each of two hubs |
 | 2 | Voice leaves a poor link before it fails | SLA probe per tunnel: 100 ms latency, 30 ms jitter, 2% loss |
 | 3 | Both links carry traffic in normal operation | Voice prefers `mpls`, business traffic prefers `inet` |
 | 4 | A branch cannot inject another site's routes | Hub accepts only that branch's own LAN |
@@ -16,8 +16,14 @@
 
 ## Decisions
 
-**Hub and spoke, with branch-to-branch through the hub.** Two tunnels per branch, and one place to inspect and log traffic.
+**Hub and spoke, with branch-to-branch through the hub.** Four tunnels per branch, and one place to inspect and log traffic.
 The cost is extra latency between branches. Direct shortcuts (ADVPN) are the next step if that traffic grows.
+
+**Two hubs, used in order and never mixed.** Both hubs sit in the data center. Each branch has its own set of rules per hub, and hub 2's rules
+apply only when no tunnel to hub 1 is alive. The core prefers the same hub through the OSPF metric (10 against 100), so replies come back through
+the firewall that holds the session. Sharing load across both hubs would need session synchronization between them.
+
+**The hubs share AS 65210.** Paths through either hub have the same length and neighbor AS, so BGP can keep them all installed.
 
 **eBGP over the tunnels, one ASN per site.** AS-path loop prevention comes for free, and policy sits at each site edge.
 iBGP would need route reflection at the hub.
@@ -27,7 +33,7 @@ the destination. If local preference or AS-path prepending made one path better,
 could not use it. So `ebgp-multipath` is on, and route maps filter routes but do not rank them.
 
 **Tagged redistribution.** Branch routes entering OSPF get tag 65210. Anything with that tag is refused on the way back
-into BGP, so a second hub could be added without a routing loop.
+into BGP, which is what makes two hubs safe: neither can feed the other's branch routes back to the branches.
 
 **Three VLANs, two VRFs.** Corp (10) and voice (20) share VRF 0. Guest (30) sits in VRF 30 with only its own uplink, so it has no
 route to company networks even if a firewall rule is wrong. Every branch reuses the same guest range, because it is never advertised.
@@ -50,11 +56,14 @@ honours them, which must be confirmed per carrier.
 | Transport loses packets or slows | SLA probe | Only traffic with a failed SLA moves |
 | Transport down | Probe, 5 × 500 ms | Traffic moves after about 2.5 s |
 | BGP session lost | 15 s hold time | Routes withdrawn |
-| Hub down | - | **Branches lose the WAN: single hub is a known limit** |
+| Hub 1 down | Probes (about 2.5 s) at the branch, OSPF dead timer (12 s) at the core | Traffic moves to hub 2 within about 15 s; open sessions restart |
+| Both hubs, or the data center, down | - | **Branches lose the WAN: one data center is a known limit** |
 
 ## Limits
 
-- One hub, one FortiGate per site. Production needs an HA pair per critical site and a second hub.
+- Both hubs are in one data center. A second site would remove that risk.
+- One FortiGate per branch. Critical branches need an HA pair.
+- If only one branch loses hub 1, replies to it can use the wrong hub until BGP withdraws the routes (up to 15 s).
 - `mpls` is a second subnet that stands in for a private WAN. No provider MPLS or label switching is involved.
 - VLAN tags do not pass between Azure VMs. The segment tests need a host that carries tagged frames, such as the CallOps Proxmox host.
 - Local breakout allows only DNS and web traffic, without deep inspection.

@@ -6,7 +6,7 @@ transports:                      # order = branch index base; overlay /30s are c
   - { name: mpls, port: port3, overlay: 10.255.2.0/24, underlay: 10.50.2.0/24 }   # simulated private WAN
 sla: { latency_ms: 100, jitter_ms: 30, loss_pct: 2, probe_ms: 500, fail_after: 5, recover_after: 10 }
 bgp: { keepalive: 5, holdtime: 15, max_prefix: 20 }
-ospf: { area: 0.0.0.0, tag: 65210 }
+ospf: { area: 0.0.0.0, tag: 65210, hello: 3, dead: 12 }
 segments:                        # VLANs on the LAN trunk (port2). VRF 0 = company, other VRFs are isolated
   corp:  { vlan: 10, vrf: 0 }
   voice: { vlan: 20, vrf: 0 }
@@ -14,14 +14,14 @@ segments:                        # VLANs on the LAN trunk (port2). VRF 0 = compa
 internet_services: [DNS, HTTP, HTTPS]   # what may leave through local internet breakout (source NAT)
 blackholes: [10.0.0.0/8, 172.16.0.0/12] # company ranges never follow the default route to the internet
 monitoring: { server: 172.16.20.50, snmp_user: wanmon }
-hub:
-  name: hub
-  asn: 65210
-  loopback: 10.255.0.1
-  corp:  { lan: 10.50.10.0/24, ip: 10.50.10.4 }
-  voice: { lan: 10.50.110.0/24, ip: 10.50.110.4 }
-  underlay: { inet: 10.50.1.4, mpls: 10.50.2.4 }
-  ospf_prefixes: [172.16.10.0/24, 172.16.20.0/24]   # data center prefixes learned from the core over OSPF
+dc:                              # one data center, two hub FortiGates on the same VLANs
+  asn: 65210                     # shared by both hubs, so branches see equal AS paths
+  corp:  { lan: 10.50.10.0/24, vip: 10.50.10.254 }
+  voice: { lan: 10.50.110.0/24, vip: 10.50.110.254 }
+  prefixes: [172.16.10.0/24, 172.16.20.0/24]   # learned from the core over OSPF
+hubs:                            # in order of preference. ospf_metric steers return traffic to the same hub
+  - { name: hub,  loopback: 10.255.0.1, corp_ip: 10.50.10.4, voice_ip: 10.50.110.4, underlay: { inet: 10.50.1.4, mpls: 10.50.2.4 }, ospf_metric: 10,  vrrp_priority: 200 }
+  - { name: hub2, loopback: 10.255.0.2, corp_ip: 10.50.10.5, voice_ip: 10.50.110.5, underlay: { inet: 10.50.1.5, mpls: 10.50.2.5 }, ospf_metric: 100, vrrp_priority: 100 }
 branches:
   - { name: br1, asn: 65211, loopback: 10.255.0.11, corp: { lan: 10.50.21.0/24, ip: 10.50.21.4 }, voice: { lan: 10.50.121.0/24, ip: 10.50.121.4 }, underlay: { inet: 10.50.1.11, mpls: 10.50.2.11 }, guest_uplink: 10.50.3.11 }
   - { name: br2, asn: 65212, loopback: 10.255.0.12, corp: { lan: 10.50.22.0/24, ip: 10.50.22.4 }, voice: { lan: 10.50.122.0/24, ip: 10.50.122.4 }, underlay: { inet: 10.50.1.12, mpls: 10.50.2.12 }, guest_uplink: 10.50.3.12 }

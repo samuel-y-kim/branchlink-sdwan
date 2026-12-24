@@ -13,43 +13,48 @@ def dotted(p):
     return f"{n.network_address} {n.netmask}"
 
 
+MAX_BRANCHES = 32   # each transport /24 holds 64 tunnel /30s: 32 for each hub
+
+
 def model(sot):
-    """Expand sot.yml into one dict per site: tunnels, SLA peers, SD-WAN rules, route policy."""
-    hub, branches, trans = sot["hub"], sot["branches"], sot["transports"]
-    h = dict(hub, tunnels=[], peers=[], rules=[])
-    sites, links = [h], []
+    """Expand sot.yml into one dict per device: tunnels, SLA peers, SD-WAN rules, route policy."""
+    dc, branches, trans = sot["dc"], sot["branches"], sot["transports"]
+    if len(branches) > MAX_BRANCHES or len(sot["hubs"]) > 2:
+        raise SystemExit("the overlay plan holds 32 branches and 2 hubs")
     nets = lambda x: [x["corp"]["lan"], x["voice"]["lan"], x["loopback"] + "/32"]   # guest is never advertised
-    corp = [*nets(hub), *hub["ospf_prefixes"]]
-    lans = [n for b in branches for n in nets(b)]
-    h["prefix_lists"] = {f"FROM-{b['name'].upper()}": nets(b) for b in branches}
-    h["prefix_lists"].update({"TO-BRANCHES": corp + lans, "BGP-TO-OSPF": lans, "DC-PREFIXES": hub["ospf_prefixes"]})
-    nid = 0
-    for i, b in enumerate(branches):
-        s = dict(b, tunnels=[], rules=[])
-        others = [n for x in branches if x is not b for n in nets(x)]
-        s["prefix_lists"] = {"FROM-HUB": corp + others, "TO-HUB": nets(b)}
-        hub_ids, br_ids = {}, {}
-        for k, t in enumerate(trans, 1):
-            a, z = list(list(ipaddress.ip_network(t["overlay"]).subnets(new_prefix=30))[i].hosts())
-            nid += 1
-            hub_ids[t["name"]], br_ids[t["name"]] = nid, k
-            psk = f"__PSK_{t['name']}_{b['name']}__".upper()
-            hn, bn = f"{t['name']}-{b['name']}", f"{t['name']}-hub"
-            h["tunnels"].append(dict(id=nid, name=hn, port=t["port"], remote_gw=b["underlay"][t["name"]], local_ip=a, peer_ip=z,
-                                     peer_asn=b["asn"], psk=psk, map_in=f"FROM-{b['name'].upper()}", map_out="TO-BRANCHES"))
-            s["tunnels"].append(dict(id=k, name=bn, port=t["port"], remote_gw=hub["underlay"][t["name"]], local_ip=z, peer_ip=a,
-                                     peer_asn=hub["asn"], psk=psk, map_in="FROM-HUB", map_out="TO-HUB"))
-            links.append(dict(branch=b["name"], transport=t["name"], net=f"{ipaddress.ip_address(int(a) - 1)}/30", hub_ip=a, branch_ip=z))
-        h["peers"].append(dict(name=b["name"], loopback=b["loopback"], members=list(hub_ids.values())))
-        s["peers"] = [dict(name="hub", loopback=hub["loopback"], members=list(br_ids.values()))]
-        for app in sot["apps"]:
-            tos = app.get("dscp_tos")
-            h["rules"].append(dict(name=f"{app['name']}-{b['name']}", tos=tos, dst=[f"site-{b['name']}"], peer=b["name"],
-                                   members=[hub_ids[x] for x in app["prefer"]]))
-            s["rules"].append(dict(name=app["name"], tos=tos, dst=["site-hub"] + [f"site-{x['name']}" for x in branches if x is not b],
-                                   peer="hub", members=[br_ids[x] for x in app["prefer"]]))
-        sites.append(s)
-    return sites, links
+    hubs = [dict(h, is_hub=True, asn=dc["asn"], corp=dict(dc["corp"], ip=h["corp_ip"]), voice=dict(dc["voice"], ip=h["voice_ip"]),
+                 tunnels=[], peers=[], rules=[]) for h in sot["hubs"]]
+    br = [dict(b, is_hub=False, tunnels=[], peers=[], rules=[]) for b in branches]
+    links = []
+    for h in hubs:
+        h["prefix_lists"] = {f"FROM-{b['name'].upper()}": nets(b) for b in branches}
+        h["prefix_lists"].update({"TO-BRANCHES": nets(h) + dc["prefixes"] + [n for b in branches for n in nets(b)],
+                                  "BGP-TO-OSPF": [n for b in branches for n in nets(b)], "DC-PREFIXES": dc["prefixes"]})
+    for s in br:
+        dc_side = [dc["corp"]["lan"], dc["voice"]["lan"], *[h["loopback"] + "/32" for h in hubs], *dc["prefixes"]]
+        s["prefix_lists"] = {"FROM-HUB": dc_side + [n for x in branches if x["name"] != s["name"] for n in nets(x)], "TO-HUB": nets(s)}
+    for hi, h in enumerate(hubs):
+        for i, s in enumerate(br):
+            at_hub, at_br = {}, {}
+            for t in trans:
+                a, z = list(list(ipaddress.ip_network(t["overlay"]).subnets(new_prefix=30))[hi * MAX_BRANCHES + i].hosts())
+                suffix = "" if hi == 0 else f"_{h['name']}"
+                psk = f"__PSK_{t['name']}_{s['name']}{suffix}__".upper()
+                for me, far, mine, his, ids, pol in ((h, s, a, z, at_hub, (f"FROM-{s['name'].upper()}", "TO-BRANCHES")), (s, h, z, a, at_br, ("FROM-HUB", "TO-HUB"))):
+                    ids[t["name"]] = len(me["tunnels"]) + 1
+                    me["tunnels"].append(dict(id=ids[t["name"]], name=f"{t['name']}-{far['name']}", port=t["port"], remote_gw=far["underlay"][t["name"]],
+                                              local_ip=mine, peer_ip=his, peer_asn=far["asn"], psk=psk, map_in=pol[0], map_out=pol[1]))
+                links.append(dict(hub=h["name"], branch=s["name"], transport=t["name"], net=f"{ipaddress.ip_address(int(a) - 1)}/30", hub_ip=a, branch_ip=z))
+            h["peers"].append(dict(name=s["name"], loopback=s["loopback"], members=list(at_hub.values())))
+            s["peers"].append(dict(name=h["name"], loopback=h["loopback"], members=list(at_br.values())))
+            # A branch gets one rule per hub, preferred hub first. The next hub's rule is used only when no tunnel to the
+            # first hub is alive. Mixing hubs in one rule would move a session to a firewall that has no state for it.
+            for app in sot["apps"]:
+                tos = app.get("dscp_tos")
+                h["rules"].append(dict(name=f"{app['name']}-{s['name']}", tos=tos, dst=[f"site-{s['name']}"], peer=s["name"], members=[at_hub[x] for x in app["prefer"]]))
+                s["rules"].append(dict(name=f"{app['name']}-{h['name']}", tos=tos, dst=["site-dc"] + [f"site-{x['name']}" for x in branches if x["name"] != s["name"]],
+                                       peer=h["name"], members=[at_br[x] for x in app["prefer"]]))
+    return hubs + br, links
 
 
 def lld(sot, sites, links):
@@ -58,8 +63,8 @@ def lld(sot, sites, links):
     o += [f"| {s['name']} | {s['asn']} | {s['loopback']} | {s['corp']['lan']} | {s['voice']['lan']} | {s.get('guest_uplink', '-')} | " + " | ".join(s["underlay"][t["name"]] for t in sot["transports"]) + " |" for s in sites]
     o += ["", "## Segments", "", "| Segment | VLAN | VRF | Reaches |", "|---|---|---|---|"]
     o += [f"| {k} | {v['vlan']} | {v['vrf']} | {'Internet only, through its own uplink with NAT' if v['vrf'] else 'All sites, data center, internet with NAT'} |" for k, v in sot["segments"].items()]
-    o += ["", "## Overlay tunnels", "", "| Branch | Transport | Subnet | Hub IP | Branch IP |", "|---|---|---|---|---|"]
-    o += [f"| {l['branch']} | {l['transport']} | {l['net']} | {l['hub_ip']} | {l['branch_ip']} |" for l in links]
+    o += ["", "## Overlay tunnels", "", "| Hub | Branch | Transport | Subnet | Hub IP | Branch IP |", "|---|---|---|---|---|---|"]
+    o += [f"| {l['hub']} | {l['branch']} | {l['transport']} | {l['net']} | {l['hub_ip']} | {l['branch_ip']} |" for l in links]
     o += ["", "## SD-WAN rules", "", "| Site | Rule | Match ToS | SLA probe | Tunnel order |", "|---|---|---|---|---|"]
     for s in sites:
         nm = {t["id"]: t["name"] for t in s["tunnels"]}
@@ -76,7 +81,7 @@ def outputs():
     env.filters.update(dotted=dotted, mask=lambda p: str(ipaddress.ip_network(p).netmask), host=lambda p, n: str(ipaddress.ip_network(p)[n]))
     sites, links = model(sot)
     tpl = env.get_template("fortigate.conf.j2")
-    out = {f"build/{s['name']}.conf": tpl.render(**sot, s=s, all_sites=sites) for s in sites}
+    out = {f"build/{s['name']}.conf": tpl.render(**sot, s=s, lan_sites=[dict(sot["dc"], name="dc"), *sot["branches"]]) for s in sites}
     out["docs/LLD.md"] = lld(sot, sites, links)
     menv = jinja2.Environment(loader=env.loader, trim_blocks=True, undefined=jinja2.StrictUndefined, keep_trailing_newline=True, variable_start_string="[[", variable_end_string="]]")
     for f in ("prometheus.yml", "alerts.yml"):

@@ -12,7 +12,10 @@ measured result.
 
 ```mermaid
 flowchart LR
-  DC["DC core<br/>OSPF area 0"] --- HUB["hub<br/>AS 65210"]
+  DC["DC core<br/>OSPF area 0"] --- HUB["hub 1 (preferred)<br/>AS 65210"]
+  DC --- HUB2["hub 2 (standby)<br/>AS 65210"]
+  HUB2 <-.->|"inet + mpls"| BR1
+  HUB2 <-.->|"inet + mpls"| BR2
   HUB <-->|"inet: IPsec + eBGP"| BR1["br1<br/>AS 65211"]
   HUB <-->|"mpls (simulated): IPsec + eBGP"| BR1
   HUB <-->|"inet: IPsec + eBGP"| BR2["br2<br/>AS 65212"]
@@ -27,7 +30,7 @@ python3 render.py          # sot.yml -> build/*.conf, monitoring/*.yml, docs/LLD
 pytest -q                  # design checks
 ```
 
-To add a branch, add one line under `branches:` in `sot.yml` and render again. The hub gets its tunnels, BGP peers, SLA
+To add a branch, add one line under `branches:` in `sot.yml` and render again. Both hubs get their tunnels, BGP peers, SLA
 probes, rules and route policy automatically.
 
 ## Contents
@@ -49,7 +52,7 @@ probes, rules and route policy automatically.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Design, templates, offline tests, MOP, test plan | done |
-| 1b | VLANs, VRFs, NAT, WAN monitoring | done (design) |
+| 1b | VLANs, VRFs, NAT, WAN monitoring, second hub | done (design) |
 | 2 | Three FortiGate-VMs, transports and test hosts on the CallOps Proxmox host (`docs/phase-2.md`) | code written, not run |
 | 3 | Run the test plan, save evidence, fix what the devices reject | open |
-| 4 | Packet captures and a troubleshooting guide from real faults | open |
+| 4 | Troubleshooting guide (`docs/troubleshooting.md`) | written; captures and real faults open |

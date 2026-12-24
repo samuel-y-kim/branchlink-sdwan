@@ -5,10 +5,10 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "lab"))
 from prepare import prepare
-SECRETS = {k: f"s3cret{i}" for i, k in enumerate(["PSK_INET_BR1", "PSK_MPLS_BR1", "PSK_INET_BR2", "PSK_MPLS_BR2", "SNMP_AUTH", "SNMP_PRIV", "ADMIN_PW"])}
+SECRETS = {k: f"s3cret{i}" for i, k in enumerate([*(f"PSK_{t}_BR{b}{h}" for t in ("INET", "MPLS") for b in (1, 2) for h in ("", "_HUB2")), "SNMP_AUTH", "SNMP_PRIV", "ADMIN_PW"])}
 
 
-@pytest.mark.parametrize("site", ["hub", "br1", "br2"])
+@pytest.mark.parametrize("site", ["hub", "hub2", "br1", "br2"])
 def test_every_placeholder_is_filled(site):
     out = prepare((ROOT / f"build/{site}.conf").read_text(), SECRETS, "ssh-rsa AAAA test")
     assert not re.search(r"__[A-Z]", out) and "ssh-rsa AAAA test" in out
@@ -62,6 +62,14 @@ def test_up_then_down_leaves_no_vms(host):
     secrets = (host.dir / "secrets").read_text()
     assert oct((host.dir / "secrets").stat().st_mode)[-3:] == "600"
     assert not any(l.split("=")[1] in out + host.log() for l in secrets.split()), "a secret was printed"
+    assert host("down")[0] == 0 and not list(host.vms.iterdir())
+
+
+def test_second_hub_joins_with_a_fourth_license(host):
+    (host.dir / "lic" / "hub2.lic").write_text("x")
+    rc, out = host("up")
+    assert rc == 0, out
+    assert (host.vms / "613").exists()
     assert host("down")[0] == 0 and not list(host.vms.iterdir())
 
 
