@@ -440,7 +440,7 @@ config router bgp
             set remote-as {{ t.peer_asn }}
             set link-down-failover enable
             set soft-reconfiguration enable
-            set maximum-prefix {{ bgp.max_prefix }}
+            set maximum-prefix {{ bgp.max_prefix.from_branch if s.is_hub else bgp.max_prefix.from_hub }}
             set route-map-in "{{ t.map_in }}"
             set route-map-out "{{ t.map_out }}"
         next

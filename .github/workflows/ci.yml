@@ -15,6 +15,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python3 render.py --check
       - run: python3 simulate.py --check
+      - run: python3 capacity.py --check
       - run: pytest -q
   routing-lab:
     runs-on: ubuntu-24.04
@@ -27,3 +28,14 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v5
         with: { name: routing-lab, path: evidence/, if-no-files-found: ignore }
+  wan-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq frr iproute2 iputils-ping iptables iperf3 tcpdump python3-yaml "linux-modules-extra-$(uname -r)" >/dev/null
+      - run: sudo systemctl disable --now frr
+      - run: sudo -E bash frrlab/wan.sh
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: wan-lab, path: evidence/, if-no-files-found: ignore }

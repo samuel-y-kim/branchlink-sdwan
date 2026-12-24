@@ -5,7 +5,7 @@ transports:                      # order = branch index base; overlay /30s are c
   - { name: inet, port: port1, overlay: 10.255.1.0/24, underlay: 10.50.1.0/24 }
   - { name: mpls, port: port3, overlay: 10.255.2.0/24, underlay: 10.50.2.0/24 }   # simulated private WAN
 sla: { latency_ms: 100, jitter_ms: 30, loss_pct: 2, probe_ms: 500, fail_after: 5, recover_after: 10 }
-bgp: { keepalive: 5, holdtime: 15, max_prefix: 20 }
+bgp: { keepalive: 5, holdtime: 15, max_prefix: { from_branch: 10, from_hub: 150 } }   # sized for 32 branches, see capacity.py
 ospf: { area: 0.0.0.0, tag: 65210, hello: 3, dead: 12 }
 segments:                        # VLANs on the LAN trunk (port2). VRF 0 = company, other VRFs are isolated
   corp:  { vlan: 10, vrf: 0 }

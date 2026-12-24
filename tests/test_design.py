@@ -198,6 +198,15 @@ def test_each_tunnel_has_its_own_key():
     assert len(keys) == len(set(keys))
 
 
+def test_bgp_prefix_limits_hold_at_full_size():
+    """One limit of 20 used to shut down every branch once the seventh was added."""
+    import capacity
+    assert not capacity.plan()[1]
+    lim, base = SOT["bgp"]["max_prefix"], 3 + len(SOT["dc"]["prefixes"])
+    assert lim["from_hub"] >= base + 3 * render.MAX_BRANCHES
+    assert f"set maximum-prefix {lim['from_hub']}" in CONF["br1"] and f"set maximum-prefix {lim['from_branch']}" in CONF["hub"]
+
+
 def test_files_on_disk_are_current():
     for f, t in OUT.items():
         assert (render.ROOT / f).read_text() == t, f"{f} is stale: run python3 render.py"
