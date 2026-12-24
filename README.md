@@ -1,5 +1,7 @@
 # BranchLink SD-WAN
 
+[![ci](https://github.com/samuel-y-kim/branchlink-sdwan/actions/workflows/ci.yml/badge.svg)](https://github.com/samuel-y-kim/branchlink-sdwan/actions/workflows/ci.yml)
+
 A hub-and-branch enterprise WAN design on FortiGate SD-WAN: two transports per site, application-aware path
 selection, BGP and OSPF route policy, QoS, VLAN and VRF segmentation, NAT, WAN monitoring, and a cutover plan with rollback. Every device config is rendered from one file,
 [`sot.yml`](sot.yml).
@@ -8,7 +10,8 @@ It follows the method of [callops-lab](https://github.com/samuel-y-kim/callops-l
 evidence per requirement). callops-lab covers the data center and clouds; this project covers the WAN between sites.
 
 **Status: designed and checked offline. Not yet run on FortiGates.** Phase 2 deploys it; until then nothing here is a
-measured result. Failover paths are simulated from the configs (`docs/simulation.md`), which covers where traffic goes, not how fast.
+FortiGate result. What has been tested: the BGP and OSPF policy on real FRR routers (`docs/routing-lab-results.md`), and failover paths in a
+simulation of the configs (`docs/simulation.md`).
 
 ```mermaid
 flowchart LR
@@ -57,7 +60,7 @@ probes, rules and route policy automatically.
 |---|---|---|
 | 1 | Design, templates, offline tests, MOP, test plan | done |
 | 1b | VLANs, VRFs, NAT, WAN monitoring, second hub | done (design) |
-| 1c | Failure simulation, free routing lab on FRR | simulation done; lab runs in CI and in WSL |
+| 1c | Failure simulation, free routing lab on FRR | done: 0 problems in 299 states, 11 of 11 lab tests ([results](docs/routing-lab-results.md)) |
 | 2 | Three FortiGate-VMs, transports and test hosts on the CallOps Proxmox host (`docs/phase-2.md`) | code written, not run |
 | 3 | Run the test plan, save evidence, fix what the devices reject | open |
 | 4 | Troubleshooting guide (`docs/troubleshooting.md`) | written; captures and real faults open |
