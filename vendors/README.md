@@ -15,4 +15,19 @@
 | Branch may only announce its own networks | Route map on the hub | Control policy, or OMP advertise settings | Tenant and service definitions |
 | Data center handoff | OSPF to BGP, tagged | OSPF to OMP in the service VPN | OSPF or BGP on the router |
 
-`cisco-policy.txt` is the Cisco policy rendered from the same `sot.yml`. To turn this into hands-on experience, Cisco DevNet offers SD-WAN sandboxes.
+`cisco-policy.txt` is the Cisco policy rendered from the same `sot.yml`.
+
+![The BranchLink sites as Cisco WAN Edge routers, with colors, service VPNs and controllers](../docs/topology-cisco.png)
+
+## Next: a Cisco DevNet sandbox
+
+1. Connect to the sandbox VPN, then read what is there. This sends no configuration and saves `evidence/cisco-sandbox.json`:
+
+   ```bash
+   python3 vendors/sandbox.py https://MANAGER --user NAME --insecure
+   ```
+
+2. Map the BranchLink site IDs (1, 2, 101-132) and VPN 10 to the ones in the sandbox.
+3. Load the policy, record what the controller accepts or rejects, and update the status above.
+
+`sandbox.py` has been tested against a stand-in, not a real Manager.

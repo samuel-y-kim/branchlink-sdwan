@@ -41,7 +41,8 @@ probes, rules and route policy automatically.
 | `simulate.py`, `docs/simulation.md` | Failure simulation: every combination of up to three failures, from the real configs |
 | `docs/customer/` | Discovery, SOW review, capacity plan, PDR, FDR, sign-off, handover and deviations, for a **fictional** customer |
 | `docs/captures.txt` | Packet captures from the WAN lab: MPLS labels, ESP, VLAN tags, NAT |
-| `vendors/` | The same design translated to Cisco Catalyst SD-WAN and Juniper SSR. On paper only |
+| `vendors/` | The same design translated to Cisco Catalyst SD-WAN ([topology](docs/topology-cisco.png)) and Juniper SSR. On paper only |
+| `vendors/sandbox.py` | Reads site IDs, OMP and BFD state from a Cisco SD-WAN Manager. Tested against a stand-in only |
 | `frrlab/wan.sh` | WAN lab: MPLS VPN, IPsec, switching, NAT, QoS, link steering |
 | `frrlab/` | Free routing lab: the BGP and OSPF policy from the configs on real FRR routers, with measured failover |
 | `docs/phase-2.md` | How to run it on Proxmox, and what is needed first |
@@ -58,6 +59,7 @@ probes, rules and route policy automatically.
 | 1b | VLANs, VRFs, NAT, WAN monitoring, second hub | done (design) |
 | 1c | Failure simulation, free routing lab on FRR | done: 0 problems in 299 states, 11 of 11 lab tests ([results](docs/routing-lab-results.md)) |
 | 1d | WAN lab, customer documents, vendor translations | done |
+| 1e | Load the Cisco policy on a DevNet Catalyst SD-WAN sandbox and save the evidence | next: reader script written, nothing loaded yet |
 | 2 | Three FortiGate-VMs, transports and test hosts on the CallOps Proxmox host (`docs/phase-2.md`) | code written, not run |
 | 3 | Run the test plan, save evidence, fix what the devices reject | open |
 | 4 | Troubleshooting guide (`docs/troubleshooting.md`) | written; captures and real faults open |
