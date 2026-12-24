@@ -1,0 +1,304 @@
+# {{ s.name }}: rendered from sot.yml by render.py. Do not edit by hand.
+# Pre-shared keys are placeholders (__PSK_*__), replaced at deploy time from the environment.
+config system global
+    set hostname "{{ project }}-{{ s.name }}"
+end
+config system interface
+    edit "port2"
+        set mode static
+        set ip {{ s.lan_ip }} {{ s.lan | mask }}
+        set allowaccess ping
+    next
+    edit "lo0"
+        set vdom "root"
+        set type loopback
+        set ip {{ s.loopback }} 255.255.255.255
+        set allowaccess ping
+    next
+end
+config vpn ipsec phase1-interface
+{% for t in s.tunnels %}
+    edit "{{ t.name }}"
+        set interface "{{ t.port }}"
+        set ike-version 2
+        set peertype any
+        set net-device disable
+        set proposal aes256-sha256
+        set dhgrp 14
+        set remote-gw {{ t.remote_gw }}
+        set psksecret "{{ t.psk }}"
+        set dpd on-idle
+        set dpd-retryinterval 5
+    next
+{% endfor %}
+end
+config vpn ipsec phase2-interface
+{% for t in s.tunnels %}
+    edit "{{ t.name }}"
+        set phase1name "{{ t.name }}"
+        set proposal aes256-sha256
+        set dhgrp 14
+        set auto-negotiate enable
+    next
+{% endfor %}
+end
+config system interface
+{% for t in s.tunnels %}
+    edit "{{ t.name }}"
+        set ip {{ t.local_ip }} 255.255.255.255
+        set remote-ip {{ t.peer_ip }} 255.255.255.252
+        set allowaccess ping
+    next
+{% endfor %}
+end
+config firewall address
+{% for o in all_sites %}
+    edit "lan-{{ o.name }}"
+        set subnet {{ o.lan }}
+    next
+{% endfor %}
+{% for p in hub.ospf_prefixes %}
+    edit "dc-{{ loop.index }}"
+        set subnet {{ p }}
+    next
+{% endfor %}
+    edit "sdwan-loopbacks"
+        set subnet 10.255.0.0/24
+    next
+end
+config firewall addrgrp
+    edit "sites-hub"
+        set member "lan-hub"{% for p in hub.ospf_prefixes %} "dc-{{ loop.index }}"{% endfor %}
+
+    next
+end
+config system sdwan
+    set status enable
+    config zone
+        edit "overlay"
+        next
+    end
+    config members
+{% for t in s.tunnels %}
+        edit {{ t.id }}
+            set interface "{{ t.name }}"
+            set zone "overlay"
+        next
+{% endfor %}
+    end
+    config health-check
+{% for p in s.peers %}
+        edit "sla-{{ p.name }}"
+            set server "{{ p.loopback }}"
+            set protocol ping
+            set interval {{ sla.probe_ms }}
+            set failtime {{ sla.fail_after }}
+            set recoverytime {{ sla.recover_after }}
+            set members {{ p.members | join(' ') }}
+            config sla
+                edit 1
+                    set link-cost-factor latency jitter packet-loss
+                    set latency-threshold {{ sla.latency_ms }}
+                    set jitter-threshold {{ sla.jitter_ms }}
+                    set packetloss-threshold {{ sla.loss_pct }}
+                next
+            end
+        next
+{% endfor %}
+    end
+    config service
+{% for r in s.rules %}
+        edit {{ loop.index }}
+            set name "{{ r.name }}"
+            set mode sla
+{% if r.tos %}
+            set tos {{ r.tos }}
+            set tos-mask 0xfc
+{% endif %}
+            set src "all"
+            set dst {% for d in r.dst %}"{{ d }}" {% endfor %}
+
+            config sla
+                edit "sla-{{ r.peer }}"
+                    set id 1
+                next
+            end
+            set priority-members {{ r.members | join(' ') }}
+        next
+{% endfor %}
+    end
+end
+config firewall shaper traffic-shaper
+{% for a in apps %}
+    edit "{{ a.name }}"
+        set guaranteed-bandwidth {{ a.shaper.guaranteed_kbps }}
+        set maximum-bandwidth {{ a.shaper.max_kbps }}
+        set priority {{ a.shaper.priority }}
+    next
+{% endfor %}
+end
+config firewall shaping-policy
+{% for a in apps %}
+    edit {{ a.id }}
+        set name "{{ a.name }}"
+        set service "ALL"
+        set srcaddr "all"
+        set dstaddr "all"
+        set dstintf "overlay"
+{% if a.dscp_tos is defined %}
+        set tos {{ a.dscp_tos }}
+        set tos-mask 0xfc
+{% endif %}
+        set traffic-shaper "{{ a.name }}"
+    next
+{% endfor %}
+end
+config firewall policy
+    edit 10
+        set name "lan-to-overlay"
+        set srcintf "port2"
+        set dstintf "overlay"
+        set srcaddr "all"
+        set dstaddr "all"
+        set schedule "always"
+        set service "ALL"
+        set action accept
+        set logtraffic all
+    next
+    edit 20
+        set name "overlay-to-lan"
+        set srcintf "overlay"
+        set dstintf "port2"
+        set srcaddr "all"
+        set dstaddr "all"
+        set schedule "always"
+        set service "ALL"
+        set action accept
+        set logtraffic all
+    next
+{% if s.name == 'hub' %}
+    edit 30
+        set name "branch-to-branch"
+        set srcintf "overlay"
+        set dstintf "overlay"
+        set srcaddr "all"
+        set dstaddr "all"
+        set schedule "always"
+        set service "ALL"
+        set action accept
+        set logtraffic all
+    next
+{% endif %}
+    edit 40
+        set name "sla-probes"
+        set srcintf "overlay"
+        set dstintf "lo0"
+        set srcaddr "all"
+        set dstaddr "sdwan-loopbacks"
+        set schedule "always"
+        set service "PING"
+        set action accept
+    next
+    edit 90
+        set name "deny-log-all"
+        set srcintf "any"
+        set dstintf "any"
+        set srcaddr "all"
+        set dstaddr "all"
+        set schedule "always"
+        set service "ALL"
+        set logtraffic all
+    next
+end
+config router prefix-list
+{% for name, prefixes in s.prefix_lists.items() %}
+    edit "{{ name }}"
+        config rule
+{% for p in prefixes %}
+            edit {{ loop.index }}
+                set prefix {{ p | dotted }}
+                unset ge
+                unset le
+            next
+{% endfor %}
+        end
+    next
+{% endfor %}
+end
+config router route-map
+{% for name in s.prefix_lists %}
+    edit "{{ name }}"
+        config rule
+            edit 1
+                set match-ip-address "{{ name }}"
+{% if name == 'BGP-TO-OSPF' %}
+                set set-tag {{ ospf.tag }}
+{% endif %}
+            next
+        end
+    next
+{% endfor %}
+{% if s.name == 'hub' %}
+    edit "OSPF-TO-BGP"
+        config rule
+            edit 1
+                set action deny
+                set match-tag {{ ospf.tag }}
+            next
+            edit 2
+                set match-ip-address "DC-PREFIXES"
+            next
+        end
+    next
+{% endif %}
+end
+{% if s.name == 'hub' %}
+config router ospf
+    set router-id {{ s.loopback }}
+    config area
+        edit {{ ospf.area }}
+        next
+    end
+    config network
+        edit 1
+            set prefix {{ s.lan | dotted }}
+            set area {{ ospf.area }}
+        next
+    end
+    config redistribute "bgp"
+        set status enable
+        set routemap "BGP-TO-OSPF"
+    end
+end
+{% endif %}
+config router bgp
+    set as {{ s.asn }}
+    set router-id {{ s.loopback }}
+    set ebgp-multipath enable
+    set keepalive-timer {{ bgp.keepalive }}
+    set holdtime-timer {{ bgp.holdtime }}
+    config neighbor
+{% for t in s.tunnels %}
+        edit "{{ t.peer_ip }}"
+            set description "{{ t.name }}"
+            set remote-as {{ t.peer_asn }}
+            set link-down-failover enable
+            set soft-reconfiguration enable
+            set maximum-prefix {{ bgp.max_prefix }}
+            set route-map-in "{{ t.map_in }}"
+            set route-map-out "{{ t.map_out }}"
+        next
+{% endfor %}
+    end
+    config network
+        edit 1
+            set prefix {{ s.lan | dotted }}
+        next
+    end
+{% if s.name == 'hub' %}
+    config redistribute "ospf"
+        set status enable
+        set route-map "OSPF-TO-BGP"
+    end
+{% endif %}
+end

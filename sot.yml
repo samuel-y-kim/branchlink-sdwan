@@ -1,0 +1,23 @@
+# Source of truth: every device config, address and policy comes from this file.
+# Add a branch here, run `python3 render.py`, and the hub and all branches are updated together.
+project: branchlink-sdwan
+transports:                      # order = branch index base; overlay /30s are carved from `overlay`
+  - { name: inet, port: port1, overlay: 10.255.1.0/24, underlay: 10.50.1.0/24 }
+  - { name: mpls, port: port3, overlay: 10.255.2.0/24, underlay: 10.50.2.0/24 }   # simulated private WAN
+sla: { latency_ms: 100, jitter_ms: 30, loss_pct: 2, probe_ms: 500, fail_after: 5, recover_after: 10 }
+bgp: { keepalive: 5, holdtime: 15, max_prefix: 20 }
+ospf: { area: 0.0.0.0, tag: 65210 }
+hub:
+  name: hub
+  asn: 65210
+  loopback: 10.255.0.1
+  lan: 10.50.10.0/24
+  lan_ip: 10.50.10.4
+  underlay: { inet: 10.50.1.4, mpls: 10.50.2.4 }
+  ospf_prefixes: [172.16.10.0/24, 172.16.20.0/24]   # data center prefixes learned from the core over OSPF
+branches:
+  - { name: br1, asn: 65211, loopback: 10.255.0.11, lan: 10.50.21.0/24, lan_ip: 10.50.21.4, underlay: { inet: 10.50.1.11, mpls: 10.50.2.11 } }
+  - { name: br2, asn: 65212, loopback: 10.255.0.12, lan: 10.50.22.0/24, lan_ip: 10.50.22.4, underlay: { inet: 10.50.1.12, mpls: 10.50.2.12 } }
+apps:                            # first match wins; prefer = transport order while the SLA is met
+  - { id: 1, name: voice, dscp_tos: "0xb8", prefer: [mpls, inet], shaper: { guaranteed_kbps: 2000, max_kbps: 10000, priority: high } }
+  - { id: 2, name: business, prefer: [inet, mpls], shaper: { guaranteed_kbps: 5000, max_kbps: 100000, priority: medium } }
