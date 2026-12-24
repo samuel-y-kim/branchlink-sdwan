@@ -25,13 +25,17 @@ def model(sot):
     hubs = [dict(h, is_hub=True, asn=dc["asn"], corp=dict(dc["corp"], ip=h["corp_ip"]), voice=dict(dc["voice"], ip=h["voice_ip"]),
                  tunnels=[], peers=[], rules=[]) for h in sot["hubs"]]
     br = [dict(b, is_hub=False, tunnels=[], peers=[], rules=[]) for b in branches]
-    links = []
+    links, old = [], sot.get("legacy", [])
+    for n in old:                  # a branch that has moved must not stay on the list
+        if any(ipaddress.ip_network(n).overlaps(ipaddress.ip_network(x)) for b in branches for x in nets(b)):
+            raise SystemExit(f"legacy network {n} belongs to a branch that has moved")
+    dc_routes = dc["prefixes"] + old
     for h in hubs:
         h["prefix_lists"] = {f"FROM-{b['name'].upper()}": nets(b) for b in branches}
-        h["prefix_lists"].update({"TO-BRANCHES": nets(h) + dc["prefixes"] + [n for b in branches for n in nets(b)],
-                                  "BGP-TO-OSPF": [n for b in branches for n in nets(b)], "DC-PREFIXES": dc["prefixes"]})
+        h["prefix_lists"].update({"TO-BRANCHES": nets(h) + dc_routes + [n for b in branches for n in nets(b)],
+                                  "BGP-TO-OSPF": [n for b in branches for n in nets(b)], "DC-PREFIXES": dc_routes})
     for s in br:
-        dc_side = [dc["corp"]["lan"], dc["voice"]["lan"], *[h["loopback"] + "/32" for h in hubs], *dc["prefixes"]]
+        dc_side = [dc["corp"]["lan"], dc["voice"]["lan"], *[h["loopback"] + "/32" for h in hubs], *dc_routes]
         s["prefix_lists"] = {"FROM-HUB": dc_side + [n for x in branches if x["name"] != s["name"] for n in nets(x)], "TO-HUB": nets(s)}
     for hi, h in enumerate(hubs):
         for i, s in enumerate(br):
@@ -75,8 +79,8 @@ def lld(sot, sites, links):
     return "\n".join(o) + "\n"
 
 
-def outputs():
-    sot = yaml.safe_load((ROOT / "sot.yml").read_text())
+def outputs(sot=None):
+    sot = sot or yaml.safe_load((ROOT / "sot.yml").read_text())
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROOT / "templates"), trim_blocks=True, undefined=jinja2.StrictUndefined, keep_trailing_newline=True)
     env.filters.update(dotted=dotted, mask=lambda p: str(ipaddress.ip_network(p).netmask), host=lambda p, n: str(ipaddress.ip_network(p)[n]))
     sites, links = model(sot)

@@ -19,6 +19,7 @@ dc:                              # one data center, two hub FortiGates on the sa
   corp:  { lan: 10.50.10.0/24, vip: 10.50.10.254 }
   voice: { lan: 10.50.110.0/24, vip: 10.50.110.254 }
   prefixes: [172.16.10.0/24, 172.16.20.0/24]   # learned from the core over OSPF
+legacy: []                       # networks of sites still on the old WAN, reached through the core. Remove a site's networks when it moves
 hubs:                            # in order of preference. ospf_metric steers return traffic to the same hub
   - { name: hub,  loopback: 10.255.0.1, corp_ip: 10.50.10.4, voice_ip: 10.50.110.4, underlay: { inet: 10.50.1.4, mpls: 10.50.2.4 }, ospf_metric: 10,  vrrp_priority: 200 }
   - { name: hub2, loopback: 10.255.0.2, corp_ip: 10.50.10.5, voice_ip: 10.50.110.5, underlay: { inet: 10.50.1.5, mpls: 10.50.2.5 }, ospf_metric: 100, vrrp_priority: 100 }

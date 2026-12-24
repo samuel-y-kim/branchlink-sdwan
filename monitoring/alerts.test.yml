@@ -1,0 +1,63 @@
+# promtool test rules monitoring/alerts.test.yml      checks every alert with its real waiting time, and that a healthy network is quiet
+rule_files: [alerts.yml]
+evaluation_interval: 30s
+tests:
+  - name: healthy
+    interval: 30s
+    input_series:
+      - { series: 'up{job="wan", instance="10.255.0.11"}', values: '1x20' }
+      - { series: 'fgVpnTunEntStatus{instance="10.255.0.11"}', values: '2x20' }
+      - { series: 'bgpPeerState{instance="10.255.0.11", bgpPeerRemoteAddr="10.255.1.1"}', values: '6x20' }
+      - { series: 'fgVWLHealthCheckLinkLatency{instance="10.255.0.11"}', values: '100x20' }    # exactly on the limit is still fine
+      - { series: 'fgVWLHealthCheckLinkPacketLoss{instance="10.255.0.11"}', values: '2x20' }
+    alert_rule_test:
+      - { eval_time: 10m, alertname: SiteUnreachable, exp_alerts: [] }
+      - { eval_time: 10m, alertname: TunnelDown, exp_alerts: [] }
+      - { eval_time: 10m, alertname: BgpPeerDown, exp_alerts: [] }
+      - { eval_time: 10m, alertname: WanLatencyHigh, exp_alerts: [] }
+      - { eval_time: 10m, alertname: WanLossHigh, exp_alerts: [] }
+  - name: site does not answer
+    interval: 30s
+    input_series: [{ series: 'up{job="wan", instance="10.255.0.11"}', values: '0x20' }]
+    alert_rule_test:
+      - { eval_time: 90s, alertname: SiteUnreachable, exp_alerts: [] }
+      - eval_time: 3m
+        alertname: SiteUnreachable
+        exp_alerts:
+          - exp_labels: { severity: critical, job: wan, instance: 10.255.0.11 }
+            exp_annotations: { summary: "10.255.0.11 does not answer SNMP", action: "Check both tunnels, then out-of-band access" }
+  - name: tunnel and BGP down
+    interval: 30s
+    input_series:
+      - { series: 'fgVpnTunEntStatus{instance="10.255.0.11"}', values: '2 2 1x20' }
+      - { series: 'bgpPeerState{instance="10.255.0.11", bgpPeerRemoteAddr="10.255.1.1"}', values: '6 6 3x20' }
+    alert_rule_test:
+      - { eval_time: 90s, alertname: TunnelDown, exp_alerts: [] }
+      - eval_time: 3m
+        alertname: TunnelDown
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: 10.255.0.11 }
+            exp_annotations: { summary: "A tunnel is down on 10.255.0.11", action: "Confirm traffic moved, then open a carrier ticket" }
+      - eval_time: 3m
+        alertname: BgpPeerDown
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: 10.255.0.11, bgpPeerRemoteAddr: 10.255.1.1 }
+            exp_annotations: { summary: "BGP peer 10.255.1.1 is not established", action: "Check the tunnel first, then BGP" }
+  - name: slow and lossy link, then a short blip that must stay quiet
+    interval: 30s
+    input_series:
+      - { series: 'fgVWLHealthCheckLinkLatency{instance="10.255.0.11"}', values: '101x20' }
+      - { series: 'fgVWLHealthCheckLinkPacketLoss{instance="10.255.0.11"}', values: '5x20' }
+      - { series: 'fgVWLHealthCheckLinkPacketLoss{instance="10.255.0.12"}', values: '0 0 30 30 30 0x20' }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: WanLossHigh, exp_alerts: [] }
+      - eval_time: 6m
+        alertname: WanLossHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: 10.255.0.11 }
+            exp_annotations: { summary: "Packet loss above target on 10.255.0.11", action: "Compare both links, open a carrier ticket" }
+      - eval_time: 6m
+        alertname: WanLatencyHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: 10.255.0.11 }
+            exp_annotations: { summary: "Link latency above target on 10.255.0.11", action: "Compare both links, check for congestion" }

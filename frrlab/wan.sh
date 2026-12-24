@@ -3,7 +3,7 @@
 #   hosts - sw2 = two links = sw1 - br - internet (net) ------------- hub - data center
 #                                      \ MPLS provider: pe1 - p - pe2 /
 #   sudo bash frrlab/wan.sh [run|keep|down]      results: evidence/wan-lab.md, evidence/*.pcap, evidence/captures.txt
-# Kernel: mpls_router mpls_iptunnel vrf xfrm_interface sch_netem sch_htb. Packages: frr iproute2 iputils-ping iptables iperf3 tcpdump python3-yaml
+# Kernel: mpls_router mpls_iptunnel vrf xfrm_interface sch_netem sch_htb. Packages: frr iproute2 iputils-ping iptables iperf3 tcpdump python3-yaml prometheus curl
 set -uo pipefail
 cd "$(dirname "$0")/.."
 FRR=/usr/lib/frr; W=/run/branchlink-wan; EV=evidence; DC=172.16.10.1; WEB=198.51.100.10
@@ -58,7 +58,7 @@ tunnel() { # name if_id local-ns port local remote : route-based IPsec, AES-256 
 build() {
   [ "$(id -u)" = 0 ] || die "run with sudo"
   local x; for x in mpls_router mpls_iptunnel vrf xfrm_interface sch_netem sch_htb; do modprobe $x 2>/dev/null || [ -d "/sys/module/$x" ] || die "kernel module $x is missing (Ubuntu: linux-modules-extra-$(uname -r))"; done
-  for x in $FRR/ldpd vtysh iperf3 tcpdump iptables; do command -v $x >/dev/null || die "$x is missing"; done
+  for x in $FRR/ldpd vtysh iperf3 tcpdump iptables prometheus curl; do command -v $x >/dev/null || die "$x is missing"; done
   down; mkdir -p "$W" "$EV"
   for x in "${NS[@]}"; do ip netns add "wl-$x"; n "$x" ip link set lo up; n "$x" sysctl -qw net.ipv4.ip_forward=1 net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0; done
   # access layer: tagged trunks, two uplinks, spanning tree
@@ -123,7 +123,7 @@ tests() {
   x=$(show mpls | grep -cE 'MPLS.*label.*label'); res W3 $([ "$x" -ge 1 ]; echo $?) "Customer packets carry transport and VPN labels" "$x packets with two labels"
   x=$(v p -c 'show ip route 10.60.2.0/30' | grep -c 'via'); y=$(n p ip route | grep -c '^10\.60\.'); res W4 $([ "$y" = 0 ]; echo $?) "Provider core has no customer routes" "$y customer routes on P"
   # steering
-  n br python3 -u frrlab/steer.py 172.16.10.0/24 inet=inet-hub=10.255.1.1 mpls=mpls-hub=10.255.2.1 > "$W/steer.br" 2>&1 &
+  n br env STEER_STATE="$W/links.json" python3 -u frrlab/steer.py 172.16.10.0/24 inet=inet-hub=10.255.1.1 mpls=mpls-hub=10.255.2.1 > "$W/steer.br" 2>&1 &
   n hub python3 -u frrlab/steer.py 10.50.0.0/16 inet=inet-br1=10.255.1.2 mpls=mpls-br1=10.255.2.2 > "$W/steer.hub" 2>&1 &
   until_ok 60 ip netns exec wl-corp ping -c1 -W1 $DC; res W5 $? "Host reaches the data center through IPsec" "corp VLAN to $DC"
   sleep 12; x=$(path_of voice 0xb8); y=$(path_of corp 0); res W6 $([ "$x/$y" = mpls/inet ]; echo $?) "Each application uses its preferred link" "voice on $x, business on $y"
@@ -163,6 +163,42 @@ P
   n corp iperf3 -c $DC -p 5202 -u -b 30M -l 1200 -t 14 -J > "$W/bulk" 2>&1 & t=$!; sleep 2; n voice iperf3 -c $DC -p 5201 -u -b 1M -l 200 -S 0xb8 -t 8 -J > "$W/ef" 2>&1; wait $t
   x=$(udp_loss "$W/ef"); y=$(udp_loss "$W/bulk"); res W15 $([ "$(le "$x" 1)" = 0 ] && [ "$(le 20 "$y")" = 0 ]; echo $?) "QoS protects voice on an overloaded link" "voice lost $x%, bulk lost $y%"
   n net iptables -D FORWARD -j DROP
+  firewall_tests; alert_tests
+}
+
+tcp() { n "$1" timeout 3 bash -c "exec 3<>/dev/tcp/$2/$3" 2>/dev/null && echo open || echo closed; }   # from address port
+listen() { n "$1" python3 -c "import socket,time
+for p in $3:
+    s=socket.create_server(('$2',p)); globals()['s%d'%p]=s
+time.sleep(900)" & sleep 1; }
+
+firewall_tests() { # the policies of build/br1.conf, enforced in front of the branch
+  local a b c; listen net $WEB "(25,80,443)"; listen corp 10.50.21.10 "(8080,)"; listen hub $DC "(8443,)"
+  n net ip route add 10.50.0.0/16 via 203.0.113.2     # the worst case: the internet side knows a way in
+  sleep 8; a=$(tcp net 10.50.21.10 8080); b=$(tcp corp $WEB 25)
+  n br python3 frrlab/firewall.py build/br1.conf inside=lan.10,lan.20 overlay=inet-hub,mpls-hub guest=GUEST,lan.30 port1=port1 port4=port4 > "$W/fw.rules" && n br iptables-restore --noflush < "$W/fw.rules" || die "firewall rules"
+  c=$(tcp net 10.50.21.10 8080); res W16 $([ "$a/$c" = open/closed ]; echo $?) "Firewall stops connections from the internet" "inside host $a before, $c after"
+  a=$b; b=$(tcp corp $WEB 25); c="$(tcp corp $WEB 80)/$(tcp corp $WEB 443)"; res W17 $([ "$a/$b/$c" = open/closed/open/open ]; echo $?) "Only web and DNS may leave locally" "mail port $a before, $b after; web $c"
+  a=$(tcp corp $DC 8443); b=$(tcp hub 10.50.21.10 8080); c=$(tcp guest $WEB 443)/$(tcp guest $DC 8443); res W18 $([ "$a/$b/$c" = open/open/open/closed ]; echo $?) "Firewall lets business through, in both directions" "to DC $a, from DC $b, guest web/DC $c"
+}
+
+firing() { n br curl -s 127.0.0.1:9090/api/v1/alerts | python3 -c 'import json,sys
+a=[x for x in json.load(sys.stdin)["data"]["alerts"] if x["state"]=="firing"]
+print(" ".join(sorted("%s:%s"%(x["labels"]["alertname"],x["labels"].get("link","-")) for x in a)) or "none")' 2>/dev/null; }
+fires() { [[ " $(firing) " == *" $1 "* ]]; }
+quiet() { [ "$(firing)" = none ]; }
+
+alert_tests() { # Prometheus with the project's rules. Only the waiting times are shorter: minutes become seconds
+  local t x y; mkdir -p "$W/prom"; sed -E 's/for: ([0-9]+)m/for: \1s/' monitoring/alerts.yml > "$W/prom/alerts.yml"
+  printf '%s\n' 'global: { scrape_interval: 1s, evaluation_interval: 1s }' 'rule_files: [alerts.yml]' 'scrape_configs:' '  - job_name: wan' '    static_configs: [{ targets: ["127.0.0.1:9116"] }]' > "$W/prom/prometheus.yml"
+  n br python3 frrlab/exporter.py "$W/links.json" &
+  n br prometheus --config.file="$W/prom/prometheus.yml" --storage.tsdb.path="$W/prom/data" --web.listen-address=127.0.0.1:9090 > "$W/prom/log" 2>&1 &
+  until_ok 30 n br curl -sf 127.0.0.1:9090/-/ready; sleep 15; until_ok 30 quiet; res W19 $? "A healthy network raises no alert" "$(firing)"
+  n br tc qdisc add dev port3 parent 1:20 handle 20: netem loss 30%; n br tc qdisc add dev port3 parent 1:10 handle 10: netem loss 30%; t=$(date +%s.%N)
+  y=$(moved "$t" fires WanLossHigh:mpls); res W20 "$(le "$y" 40)" "Packet loss on MPLS raises the loss alert, naming the link" "$y s, firing: $(firing)"
+  n br tc qdisc del dev port3 parent 1:20; n br tc qdisc del dev port3 parent 1:10; t=$(date +%s.%N); y=$(moved "$t" quiet); res W21 "$(le "$y" 40)" "The alert clears by itself after recovery" "$y s"
+  n net iptables -I FORWARD -j DROP; t=$(date +%s.%N); y=$(moved "$t" fires TunnelDown:inet); res W22 "$(le "$y" 40)" "A dead internet link raises the tunnel alert" "$y s, firing: $(firing)"; n net iptables -D FORWARD -j DROP
+  pkill -f frrlab/exporter.py; t=$(date +%s.%N); y=$(moved "$t" fires SiteUnreachable:-); res W23 "$(le "$y" 40)" "Losing contact with the branch raises an alert, not silence" "$y s"
 }
 
 report() {
@@ -170,7 +206,7 @@ report() {
     echo "Linux and FRR stand in for the vendor devices. Steering is \`frrlab/steer.py\`, not FortiGate SD-WAN. IPsec uses static lab keys, so IKE is not tested."; echo
     echo "| # | Test | Result | |"; echo "|---|---|---|---|"; printf '%s\n' "${ROWS[@]}"; } > $EV/wan-lab.md
   { for x in control mpls esp-in-mpls vlan nat-company nat-guest; do echo "=== $x"; show $x | cut -c1-260 | head -14; done; echo "=== steering decisions, branch"; cat "$W/steer.br"; echo "=== steering decisions, hub"; cat "$W/steer.hub"
-    for x in bulk ef; do echo "=== iperf3 $x"; grep -E '"error"|lost_percent|"tos"' "$W/$x"; tail -c 300 "$W/$x"; done; echo "=== P label table"; v p -c 'show mpls table'; echo "=== pe1 customer VRF"; v pe1 -c 'show ip route vrf CUST'; echo "=== pe1 vpnv4"; v pe1 -c 'show bgp ipv4 vpn'
+    for x in bulk ef; do echo "=== iperf3 $x"; grep -E '"error"|lost_percent|"tos"' "$W/$x"; tail -c 300 "$W/$x"; done; echo "=== firewall rules, branch, with packet counts"; n br iptables -nvL FORWARD; echo "=== P label table"; v p -c 'show mpls table'; echo "=== pe1 customer VRF"; v pe1 -c 'show ip route vrf CUST'; echo "=== pe1 vpnv4"; v pe1 -c 'show bgp ipv4 vpn'
     echo "=== spanning tree, sw2"; n sw2 bridge link; echo "=== vlans, sw2"; n sw2 bridge vlan; echo "=== QoS, br port3"; n br tc -s class show dev port3; } > $EV/captures.txt 2>&1
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat $EV/wan-lab.md >> "$GITHUB_STEP_SUMMARY"
   [ -z "${SUDO_UID:-}" ] || chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" $EV

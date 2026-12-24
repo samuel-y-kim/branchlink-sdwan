@@ -115,7 +115,7 @@ config firewall address
     next
 {% endfor %}
 {% endfor %}
-{% for p in dc.prefixes %}
+{% for p in dc.prefixes + legacy %}
     edit "dc-{{ loop.index }}"
         set subnet {{ p }}
     next
@@ -130,7 +130,7 @@ end
 config firewall addrgrp
 {% for o in lan_sites %}
     edit "site-{{ o.name }}"
-        set member "corp-{{ o.name }}" "voice-{{ o.name }}"{% if o.name == 'dc' %}{% for p in dc.prefixes %} "dc-{{ loop.index }}"{% endfor %}{% endif %}
+        set member "corp-{{ o.name }}" "voice-{{ o.name }}"{% if o.name == 'dc' %}{% for p in dc.prefixes + legacy %} "dc-{{ loop.index }}"{% endfor %}{% endif %}
 
     next
 {% endfor %}

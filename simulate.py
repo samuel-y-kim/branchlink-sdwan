@@ -209,9 +209,10 @@ class Network:
         return "dropped: loop", path
 
 
-def load(edit=lambda name, text: text):
-    """edit() lets the tests plant a fault in a config before it is read."""
-    devs = {f.stem: Device(f.stem, edit(f.stem, f.read_text())) for f in sorted((ROOT / "build").glob("*.conf"))}
+def load(edit=lambda name, text: text, confs=None):
+    """edit() lets the tests plant a fault in a config before it is read. confs replaces the files in build/."""
+    confs = confs or {f.stem: f.read_text() for f in sorted((ROOT / "build").glob("*.conf"))}
+    devs = {n: Device(n, edit(n, t)) for n, t in confs.items()}
     hub = next(d for d in devs.values() if d.is_hub)
     return devs, [p for p in [net(*r["prefix"]) for r in hub.c["router prefix-list"]["DC-PREFIXES"]["rule"].values()]]
 
