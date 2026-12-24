@@ -11,7 +11,7 @@ NS=(corp voice guest sw1 sw2 br net hub pe1 p pe2); ROUTERS=(pe1 p pe2)
 n() { local x=$1; shift; ip netns exec "wl-$x" "$@"; }
 v() { local x=$1; shift; vtysh -N "wl-$x" "$@" 2>/dev/null; }
 die() { echo "STOP: $*" >&2; exit 1; }
-pair() { ip link add "$2" netns "wl-$1" type veth peer name "$4" netns "wl-$3"; n "$1" ip link set "$2" up; n "$3" ip link set "$4" up; }   # ns if ns if
+pair() { ip link add "$2" netns "wl-$1" type veth peer name "$4" netns "wl-$3"; n "$1" ip link set dev "$2" up; n "$3" ip link set dev "$4" up; }   # ns if ns if
 adr() { n "$1" ip addr add "$3" dev "$2"; }
 
 down() {
@@ -72,14 +72,14 @@ build() {
   n sw1 ip link set br0 up; n sw2 ip link set br0 up
   for id in 10 20 30; do n br ip link add link lan name lan.$id type vlan id $id; done
   # guest VRF with its own uplink
-  pair br port4 net g; n br ip link add GUEST type vrf table 30; n br ip link set GUEST up; n br ip link set lan.30 master GUEST; n br ip link set port4 master GUEST
+  pair br port4 net to-guest; n br ip link add GUEST type vrf table 30; n br ip link set GUEST up; n br ip link set lan.30 master GUEST; n br ip link set port4 master GUEST
   for id in 10 20 30; do n br ip link set lan.$id up; done
   adr br lan.10 10.50.21.4/24; adr br lan.20 10.50.121.4/24; adr br lan.30 192.168.30.1/24
   adr corp eth0 10.50.21.10/24; adr voice eth0 10.50.121.10/24; adr guest eth0 192.168.30.50/24
   n corp ip route add default via 10.50.21.4; n voice ip route add default via 10.50.121.4; n guest ip route add default via 192.168.30.1
   # underlay: internet and MPLS
-  pair br port1 net b; pair hub port1 net h; pair br port3 pe1 ce; pair hub port3 pe2 ce
-  adr br port1 203.0.113.2/30; adr net b 203.0.113.1/30; adr hub port1 203.0.113.6/30; adr net h 203.0.113.5/30; adr br port4 203.0.113.10/30; adr net g 203.0.113.9/30
+  pair br port1 net to-br; pair hub port1 net to-hub; pair br port3 pe1 ce; pair hub port3 pe2 ce
+  adr br port1 203.0.113.2/30; adr net to-br 203.0.113.1/30; adr hub port1 203.0.113.6/30; adr net to-hub 203.0.113.5/30; adr br port4 203.0.113.10/30; adr net to-guest 203.0.113.9/30
   n net ip link add web type dummy; n net ip link set web up; adr net web $WEB/24
   adr br port3 10.60.1.2/30; adr hub port3 10.60.2.2/30
   n br ip route add default via 203.0.113.1; n hub ip route add default via 203.0.113.5; n br ip route add default via 203.0.113.9 vrf GUEST
@@ -150,13 +150,13 @@ P
   x=$(moved "$t" on 46 inet); n br ping -c5 -i 0.2 -W1 10.255.2.1 >/dev/null 2>&1; y=$?; res W12 $([ "$(le "$x" 10)" = 0 ] && [ $y = 0 ]; echo $?) "20% loss on MPLS: voice moves while the tunnel is still up" "$x s"
   n br tc qdisc del dev port3 parent 1:20; n br tc qdisc del dev port3 parent 1:10; t=$(date +%s.%N); x=$(moved "$t" on 46 mpls); res W13 "$(le "$x" 30)" "Voice returns to MPLS after recovery" "$x s"
   # blackout: internet silently drops everything
-  sleep 5; n corp ping -n -i 0.05 -c 600 -W 1 $DC > "$W/cut" 2>&1 & t=$!; cap br any failover 400 20 'esp'; sleep 2; n net iptables -I FORWARD -j DROP; wait $t
+  sleep 5; y=$(path_of corp 0); n corp ping -n -i 0.05 -c 600 -W 1 $DC > "$W/cut" 2>&1 & t=$!; cap br any failover 400 20 'esp'; sleep 2; n net iptables -I FORWARD -j DROP; wait $t
   x=$(python3 - "$W/cut" 600 <<'P'
 import re,sys
 n=int(sys.argv[2]); s=[0]+sorted({int(x) for x in re.findall(r"icmp_seq=(\d+) ttl",open(sys.argv[1]).read())})+[n+1]
 print(f"{max(b-a-1 for a,b in zip(s,s[1:]))*0.05:.1f}")
 P
-); res W14 "$(le "$x" 5)" "Internet link silently dead: business traffic moves to MPLS" "$x s without replies (target about 2.5 s)"
+); res W14 $([ "$(le "$x" 5)" = 0 ] && [ "$y" = inet ] && [ "$(path_of corp 0)" = mpls ]; echo $?) "Internet link silently dead: business traffic moves to MPLS" "was on $y, $x s without replies (target about 2.5 s)"
   # QoS: one link now carries everything, and is overloaded three times
   n hub iperf3 -s -D -p 5201 >/dev/null; n hub iperf3 -s -D -p 5202 >/dev/null; sleep 1
   n corp iperf3 -c $DC -p 5202 -u -b 30M -l 1200 -t 14 -J > "$W/bulk" 2>&1 & t=$!; sleep 2; n voice iperf3 -c $DC -p 5201 -u -b 1M -l 200 -S 0xb8 -t 8 -J > "$W/ef" 2>&1; wait $t
@@ -169,7 +169,7 @@ report() {
     echo "Linux and FRR stand in for the vendor devices. Steering is \`frrlab/steer.py\`, not FortiGate SD-WAN. IPsec uses static lab keys, so IKE is not tested."; echo
     echo "| # | Test | Result | |"; echo "|---|---|---|---|"; printf '%s\n' "${ROWS[@]}"; } > $EV/wan-lab.md
   { for x in control mpls esp-in-mpls vlan nat; do echo "=== $x"; show $x | cut -c1-260 | head -14; done; echo "=== steering decisions, branch"; cat "$W/steer.br"; echo "=== steering decisions, hub"; cat "$W/steer.hub"
-    echo "=== P label table"; v p -c 'show mpls table'; echo "=== pe1 customer VRF"; v pe1 -c 'show ip route vrf CUST'; echo "=== pe1 vpnv4"; v pe1 -c 'show bgp ipv4 vpn'
+    for x in bulk ef; do echo "=== iperf3 $x"; grep -E '"error"|lost_percent|"tos"' "$W/$x"; tail -c 300 "$W/$x"; done; echo "=== P label table"; v p -c 'show mpls table'; echo "=== pe1 customer VRF"; v pe1 -c 'show ip route vrf CUST'; echo "=== pe1 vpnv4"; v pe1 -c 'show bgp ipv4 vpn'
     echo "=== spanning tree, sw2"; n sw2 bridge link; echo "=== vlans, sw2"; n sw2 bridge vlan; echo "=== QoS, br port3"; n br tc -s class show dev port3; } > $EV/captures.txt 2>&1
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat $EV/wan-lab.md >> "$GITHUB_STEP_SUMMARY"
   [ -z "${SUDO_UID:-}" ] || chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" $EV
