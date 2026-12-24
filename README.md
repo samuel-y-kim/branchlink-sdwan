@@ -8,7 +8,7 @@ It follows the method of [callops-lab](https://github.com/samuel-y-kim/callops-l
 evidence per requirement). callops-lab covers the data center and clouds; this project covers the WAN between sites.
 
 **Status: designed and checked offline. Not yet run on FortiGates.** Phase 2 deploys it; until then nothing here is a
-measured result.
+measured result. Failover paths are simulated from the configs (`docs/simulation.md`), which covers where traffic goes, not how fast.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,8 @@ flowchart LR
 ```bash
 pip install -r requirements.txt
 python3 render.py          # sot.yml -> build/*.conf, monitoring/*.yml, docs/LLD.md
-pytest -q                  # design checks
+python3 simulate.py        # break it in every combination -> docs/simulation.md
+pytest -q                  # all checks
 ```
 
 To add a branch, add one line under `branches:` in `sot.yml` and render again. Both hubs get their tunnels, BGP peers, SLA
@@ -41,6 +42,7 @@ probes, rules and route policy automatically.
 | `docs/LLD.md` | Low-level design tables, generated |
 | `docs/test-plan.md` | Acceptance tests with pass criteria |
 | `docs/MOP-001-branch-cutover.md` | Cutover of one branch, with a rollback per step |
+| `simulate.py`, `docs/simulation.md` | Failure simulation: every combination of up to three failures, from the real configs |
 | `docs/phase-2.md` | How to run it on Proxmox, and what is needed first |
 | `lab/`, `scripts/lab.sh` | Deployment and automated acceptance tests |
 | `build/` | Rendered FortiGate configs; pre-shared keys are placeholders |
