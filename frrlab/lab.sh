@@ -78,13 +78,14 @@ tests() {
   x=$(hops br1 172.16.10.0/24); res R2 $([ "$(wc -w <<<"$x")" = 4 ]; echo $?) "Branch keeps every path to the data center" "$x"
   x=$(core_next); res R3 $([ "$x" = 10.50.10.4 ]; echo $?) "Core sends replies through hub 1" "next hop $x"
   x=$(ok n h1 ping -c3 -W1 $H2 2>&1 | tail -1); res R4 "$x" "Branch 1 reaches branch 2" "$([ "$x" = 0 ] && echo yes || echo no)"
-  v br1 -c 'conf t' -c 'ip route 192.168.77.0/24 blackhole' -c 'router bgp 65211' -c 'address-family ipv4 unicast' -c 'network 192.168.77.0/24' -c 'no neighbor 10.255.1.1 route-map TO-HUB out' >/dev/null
+  v br1 -c 'conf t' -c 'route-map LEAK permit 10' -c 'exit' -c 'ip route 192.168.77.0/24 blackhole' -c 'router bgp 65211' -c 'address-family ipv4 unicast' -c 'network 192.168.77.0/24' -c 'neighbor 10.255.1.1 route-map LEAK out' >/dev/null
+  sleep 3; v br1 -c 'clear bgp ipv4 unicast 10.255.1.1 soft out'   # FRR does not re-announce by itself after a filter change
   for x in $(seq 1 25); do   # eBGP may hold a new announcement for up to 30 s
     v hub -c 'show bgp ipv4 unicast neighbors 10.255.1.2 received-routes' | grep -q '192\.168\.77\.0' && break; sleep 2; done
   sleep 2; x=$(v hub -c 'show bgp ipv4 unicast neighbors 10.255.1.2 received-routes' | grep -c '192\.168\.77\.0'); y=$(hops hub 192.168.77.0/24)
   [ "$x" -ge 1 ] || { echo "--- R5 diagnostics"; v br1 -c 'show ip route static'; v br1 -c 'show bgp ipv4 unicast 192.168.77.0/24'; v br1 -c 'show running-config' | grep -nE '77\.0|10\.255\.1\.1 '; v br1 -c 'show bgp ipv4 unicast neighbors 10.255.1.1 advertised-routes'; vtysh -N bl-br1 -c 'conf t' -c 'ip route 192.168.77.0/24 blackhole'; }
   res R5 $([ "$x" -ge 1 ] && { [ -z "$y" ] || [ "$y" = none ]; }; echo $?) "Hub refuses a route the branch does not own" "offered $x, installed ${y:-none}"
-  v br1 -c 'conf t' -c 'router bgp 65211' -c 'address-family ipv4 unicast' -c 'neighbor 10.255.1.1 route-map TO-HUB out' -c 'no network 192.168.77.0/24' -c 'exit' -c 'exit' -c 'no ip route 192.168.77.0/24 blackhole' >/dev/null
+  v br1 -c 'conf t' -c 'router bgp 65211' -c 'address-family ipv4 unicast' -c 'neighbor 10.255.1.1 route-map TO-HUB out' -c 'no network 192.168.77.0/24' -c 'exit' -c 'exit' -c 'no ip route 192.168.77.0/24 blackhole' -c 'no route-map LEAK' >/dev/null; v br1 -c 'clear bgp ipv4 unicast 10.255.1.1 soft out'
   # branch 2 loses hub 2: hub 2 now knows branch 2 only through OSPF (tagged) and must not offer it to branch 1
   n br2 ip link set inet-hub2 down; n br2 ip link set mpls-hub2 down; sleep 8
   x=$(v hub2 -c 'show ip route 10.50.22.0/24' | grep -c 'Known via "ospf"'); y=$(hops br1 10.50.22.0/24)
