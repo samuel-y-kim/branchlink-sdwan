@@ -103,7 +103,7 @@ build() {
 ROWS=(); BAD=0
 res() { local s=PASS; [ "$2" = 0 ] || { s=FAIL; BAD=$((BAD+1)); }; echo "$s $1 | $3 | $4"; ROWS+=("| $1 | $3 | $4 | $s |"); }
 until_ok() { local t=$1 i; shift; for i in $(seq 1 "$t"); do "$@" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
-cap() { n "$1" timeout "$5" tcpdump -U -nn -i "$2" -c "$4" -w "$EV/$3.pcap" "${@:6}" >/dev/null 2>&1 & sleep 1.5; }   # ns if name count seconds filter
+cap() { n "$1" timeout "$5" tcpdump -U -nn -i "$2" -c "$4" -w "$EV/$3.pcap" "${@:6}" >>"$W/capture.log" 2>&1 & sleep 1.5; }   # ns if name count seconds filter
 show() { tcpdump -nn -e -r "$EV/$1.pcap" 2>/dev/null; }
 tx() { n br cat "/sys/class/net/$1/statistics/tx_packets"; }
 path_of() { local a b; a=$(tx inet-hub); b=$(tx mpls-hub); n "$1" ping -nq -i 0.02 -c 50 -W 1 -Q "$2" $DC >/dev/null 2>&1; a=$(( $(tx inet-hub)-a )); b=$(( $(tx mpls-hub)-b )); [ $a -gt $b ] && echo inet || echo mpls; }
@@ -143,14 +143,15 @@ P
   # guest and NAT
   x=0; for y in 10.50.21.10 10.50.121.10 $DC 10.255.1.1; do n guest ping -c2 -W1 $y >/dev/null 2>&1 && x=$((x+1)); done; n guest ping -c2 -W1 $WEB >/dev/null 2>&1; y=$?
   res W10 $([ $x = 0 ] && [ $y = 0 ]; echo $?) "Guest VRF reaches only the internet" "$x of 4 company addresses, internet $([ $y = 0 ] && echo yes || echo no)"
-  cap net any nat 8 8 "icmp and dst host $WEB"; n corp ping -nq -c3 -i 0.2 $WEB >/dev/null; n guest ping -nq -c3 -i 0.2 $WEB >/dev/null; wait $!
-  x=$(show nat | grep -c '203\.0\.113\.2 >'); y=$(show nat | grep -c '203\.0\.113\.10 >'); t=$(show nat | grep -cE '10\.50\.|192\.168\.'); res W11 $([ "$x" -ge 1 ] && [ "$y" -ge 1 ] && [ "$t" = 0 ]; echo $?) "NAT hides inside addresses, each segment on its own uplink" "company $x, guest $y, untranslated $t"
+  cap net to-br nat-company 3 8 "icmp and dst host $WEB"; n corp ping -nq -c4 -i 0.2 $WEB >/dev/null; wait $!
+  cap net to-guest nat-guest 3 8 "icmp and dst host $WEB"; n guest ping -nq -c4 -i 0.2 $WEB >/dev/null; wait $!
+  x=$(show nat-company | grep -c '203\.0\.113\.2 >'); y=$(show nat-guest | grep -c '203\.0\.113\.10 >'); t=$({ show nat-company; show nat-guest; } | grep -cE '10\.50\.|192\.168\.'); res W11 $([ "$x" -ge 1 ] && [ "$y" -ge 1 ] && [ "$t" = 0 ]; echo $?) "NAT hides inside addresses, each segment on its own uplink" "company $x, guest $y, untranslated $t"
   # brownout: MPLS stays up but loses packets
   n br tc qdisc add dev port3 parent 1:20 handle 20: netem loss 20%; n br tc qdisc add dev port3 parent 1:10 handle 10: netem loss 20%; t=$(date +%s.%N)
   x=$(moved "$t" on 46 inet); n br ping -c5 -i 0.2 -W1 10.255.2.1 >/dev/null 2>&1; y=$?; res W12 $([ "$(le "$x" 10)" = 0 ] && [ $y = 0 ]; echo $?) "20% loss on MPLS: voice moves while the tunnel is still up" "$x s"
   n br tc qdisc del dev port3 parent 1:20; n br tc qdisc del dev port3 parent 1:10; t=$(date +%s.%N); x=$(moved "$t" on 46 mpls); res W13 "$(le "$x" 30)" "Voice returns to MPLS after recovery" "$x s"
   # blackout: internet silently drops everything
-  sleep 5; y=$(path_of corp 0); n corp ping -n -i 0.05 -c 600 -W 1 $DC > "$W/cut" 2>&1 & t=$!; cap br any failover 400 20 'esp'; sleep 2; n net iptables -I FORWARD -j DROP; wait $t
+  sleep 5; y=$(path_of corp 0); n corp ping -n -i 0.05 -c 600 -W 1 $DC > "$W/cut" 2>&1 & t=$!; cap br port3 failover 400 20 'esp'; sleep 2; n net iptables -I FORWARD -j DROP; wait $t
   x=$(python3 - "$W/cut" 600 <<'P'
 import re,sys
 n=int(sys.argv[2]); s=[0]+sorted({int(x) for x in re.findall(r"icmp_seq=(\d+) ttl",open(sys.argv[1]).read())})+[n+1]
@@ -158,7 +159,7 @@ print(f"{max(b-a-1 for a,b in zip(s,s[1:]))*0.05:.1f}")
 P
 ); res W14 $([ "$(le "$x" 5)" = 0 ] && [ "$y" = inet ] && [ "$(path_of corp 0)" = mpls ]; echo $?) "Internet link silently dead: business traffic moves to MPLS" "was on $y, $x s without replies (target about 2.5 s)"
   # QoS: one link now carries everything, and is overloaded three times
-  n hub iperf3 -s -D -p 5201 >/dev/null; n hub iperf3 -s -D -p 5202 >/dev/null; sleep 1
+  n hub iperf3 -s -D -B $DC -p 5201 >/dev/null; n hub iperf3 -s -D -B $DC -p 5202 >/dev/null; sleep 1
   n corp iperf3 -c $DC -p 5202 -u -b 30M -l 1200 -t 14 -J > "$W/bulk" 2>&1 & t=$!; sleep 2; n voice iperf3 -c $DC -p 5201 -u -b 1M -l 200 -S 0xb8 -t 8 -J > "$W/ef" 2>&1; wait $t
   x=$(udp_loss "$W/ef"); y=$(udp_loss "$W/bulk"); res W15 $([ "$(le "$x" 1)" = 0 ] && [ "$(le 20 "$y")" = 0 ]; echo $?) "QoS protects voice on an overloaded link" "voice lost $x%, bulk lost $y%"
   n net iptables -D FORWARD -j DROP
@@ -168,7 +169,7 @@ report() {
   { echo "# WAN lab results"; echo; echo "$(date -u '+%Y-%m-%d %H:%M UTC') · $($FRR/bgpd --version | head -1) · Linux $(uname -r) · commit $(git -c safe.directory='*' rev-parse --short HEAD 2>/dev/null)"; echo
     echo "Linux and FRR stand in for the vendor devices. Steering is \`frrlab/steer.py\`, not FortiGate SD-WAN. IPsec uses static lab keys, so IKE is not tested."; echo
     echo "| # | Test | Result | |"; echo "|---|---|---|---|"; printf '%s\n' "${ROWS[@]}"; } > $EV/wan-lab.md
-  { for x in control mpls esp-in-mpls vlan nat; do echo "=== $x"; show $x | cut -c1-260 | head -14; done; echo "=== steering decisions, branch"; cat "$W/steer.br"; echo "=== steering decisions, hub"; cat "$W/steer.hub"
+  { for x in control mpls esp-in-mpls vlan nat-company nat-guest; do echo "=== $x"; show $x | cut -c1-260 | head -14; done; echo "=== steering decisions, branch"; cat "$W/steer.br"; echo "=== steering decisions, hub"; cat "$W/steer.hub"
     for x in bulk ef; do echo "=== iperf3 $x"; grep -E '"error"|lost_percent|"tos"' "$W/$x"; tail -c 300 "$W/$x"; done; echo "=== P label table"; v p -c 'show mpls table'; echo "=== pe1 customer VRF"; v pe1 -c 'show ip route vrf CUST'; echo "=== pe1 vpnv4"; v pe1 -c 'show bgp ipv4 vpn'
     echo "=== spanning tree, sw2"; n sw2 bridge link; echo "=== vlans, sw2"; n sw2 bridge vlan; echo "=== QoS, br port3"; n br tc -s class show dev port3; } > $EV/captures.txt 2>&1
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat $EV/wan-lab.md >> "$GITHUB_STEP_SUMMARY"
