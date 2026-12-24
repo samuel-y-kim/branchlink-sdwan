@@ -28,6 +28,7 @@ flowchart LR
 pip install -r requirements.txt
 python3 render.py          # sot.yml -> build/*.conf, monitoring/*.yml, docs/LLD.md
 python3 simulate.py        # break it in every combination -> docs/simulation.md
+sudo bash frrlab/lab.sh    # real BGP and OSPF on FRR (Linux, root) -> evidence/frr-lab.md
 pytest -q                  # all checks
 ```
 
@@ -43,6 +44,7 @@ probes, rules and route policy automatically.
 | `docs/test-plan.md` | Acceptance tests with pass criteria |
 | `docs/MOP-001-branch-cutover.md` | Cutover of one branch, with a rollback per step |
 | `simulate.py`, `docs/simulation.md` | Failure simulation: every combination of up to three failures, from the real configs |
+| `frrlab/` | Free routing lab: the BGP and OSPF policy from the configs on real FRR routers, with measured failover |
 | `docs/phase-2.md` | How to run it on Proxmox, and what is needed first |
 | `lab/`, `scripts/lab.sh` | Deployment and automated acceptance tests |
 | `build/` | Rendered FortiGate configs; pre-shared keys are placeholders |
@@ -55,6 +57,7 @@ probes, rules and route policy automatically.
 |---|---|---|
 | 1 | Design, templates, offline tests, MOP, test plan | done |
 | 1b | VLANs, VRFs, NAT, WAN monitoring, second hub | done (design) |
+| 1c | Failure simulation, free routing lab on FRR | simulation done; lab runs in CI and in WSL |
 | 2 | Three FortiGate-VMs, transports and test hosts on the CallOps Proxmox host (`docs/phase-2.md`) | code written, not run |
 | 3 | Run the test plan, save evidence, fix what the devices reject | open |
 | 4 | Troubleshooting guide (`docs/troubleshooting.md`) | written; captures and real faults open |

@@ -14,6 +14,9 @@ Status: written and dry-run tested with stand-ins for the Proxmox commands. Not 
 policies and three routes per device ([source](https://docs.fortinet.com/document/fortigate/7.4.6/administration-guide/441460)).
 This design uses AES-256, four ports and up to eight policies. Ask Fortinet or a partner for evaluation licenses.
 
+If no licenses are available, pay-as-you-go FortiGates in Azure are only a partial substitute. Azure virtual networks do not carry VLAN tags or
+multicast, so the VLANs, VRRP and the OSPF session to the core could not run as designed. Tunnels, BGP and SD-WAN failover could.
+
 ## Run
 
 ```bash
