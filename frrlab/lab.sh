@@ -3,7 +3,8 @@
 #   sudo bash frrlab/lab.sh            build, test, write evidence/frr-lab.md, clean up
 #   sudo bash frrlab/lab.sh keep       same, but leave it running (look around: ip netns exec bl-br1 vtysh -N bl-br1)
 #   sudo bash frrlab/lab.sh down       clean up
-# Needs Linux with root: GitHub Actions, or Ubuntu in WSL. Packages: frr iproute2 iputils-ping python3
+# Needs Linux with root: GitHub Actions, or Ubuntu in WSL 2.
+#   sudo apt-get install -y frr iproute2 iputils-ping iptables python3-yaml python3-jinja2
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROUTERS=(core hub hub2 br1 br2); FRR=/usr/lib/frr; W=/run/branchlink; OUT=evidence/frr-lab.md
@@ -19,7 +20,7 @@ down() {
 }
 
 build() {
-  [ "$(id -u)" = 0 ] || die "run with sudo"; [ -x $FRR/bgpd ] || die "install FRR first: apt-get install frr"
+  [ "$(id -u)" = 0 ] || die "run with sudo"; for x in $FRR/bgpd ip ping iptables vtysh; do command -v $x >/dev/null || die "$x is missing, see the package list at the top of this file"; done
   down; mkdir -p "$W"; python3 frrlab/convert.py "$W" || die "config conversion"
   local r i kind addr far x
   for r in "${ROUTERS[@]}" sw h1 h2; do ip netns add "bl-$r"; n "$r" ip link set lo up; done
@@ -64,7 +65,7 @@ print(f"{max(b-a-1 for a,b in zip(s,s[1:]))*0.05:.1f}")
 P
 }
 le() { python3 -c "import sys; sys.exit(not float('$1') <= $2)"; echo $?; }
-silent() { local i; for i in $(n hub ip -o link show type veth | sed -nE 's/^[0-9]+: ([^@:]+).*/\1/p'); do if [ "$1" = on ]; then n hub tc qdisc add dev "$i" root netem loss 100%; else n hub tc qdisc del dev "$i" root 2>/dev/null; fi; done; }
+silent() { local a=-I c; [ "$1" = on ] || a=-D; for c in OUTPUT FORWARD; do n hub iptables $a $c -j DROP; done; }   # hub 1 stops sending, links stay up
 
 tests() {
   local x y
