@@ -39,6 +39,9 @@ into BGP, which is what makes two hubs safe: neither can feed the other's branch
 route to company networks even if a firewall rule is wrong. Every branch reuses the same guest range, because it is never advertised.
 Carrying several VRFs across the overlay (one BGP table per customer or department) is a later extension.
 
+**Sites on the old WAN are listed until they move.** During a rollout the hubs also pass the networks in `legacy` to the branches, so moved and unmoved
+sites can talk through the data center. The list shrinks with each cutover ([migration plan](migration-plan.md)).
+
 **NAT only at the internet edge.** Site-to-site traffic keeps its real addresses, which keeps logs and troubleshooting simple.
 
 **Blackhole routes for company ranges.** With local breakout there is a default route to the internet. If both tunnels fail,

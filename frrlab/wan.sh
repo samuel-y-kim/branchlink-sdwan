@@ -178,7 +178,7 @@ firewall_tests() { # the policies of build/br1.conf, enforced in front of the br
   sleep 8; a=$(tcp net 10.50.21.10 8080); b=$(tcp corp $WEB 25)
   n br python3 frrlab/firewall.py build/br1.conf inside=lan.10,lan.20 overlay=inet-hub,mpls-hub guest=GUEST,lan.30 port1=port1 port4=port4 > "$W/fw.rules" && n br iptables-restore --noflush < "$W/fw.rules" || die "firewall rules"
   c=$(tcp net 10.50.21.10 8080); res W16 $([ "$a/$c" = open/closed ]; echo $?) "Firewall stops connections from the internet" "inside host $a before, $c after"
-  a=$b; b=$(tcp corp $WEB 25); c="$(tcp corp $WEB 80)/$(tcp corp $WEB 443)"; res W17 $([ "$a/$b/$c" = open/closed/open/open ]; echo $?) "Only web and DNS may leave locally" "mail port $a before, $b after; web $c"
+  a=$b; b=$(tcp corp $WEB 25); c="$(tcp corp $WEB 80)/$(tcp corp $WEB 443)"; res W17 $([ "$a/$b/$c" = open/closed/open/open ]; echo $?) "Local internet access: web allowed, mail refused" "mail port $a before, $b after; web $c"
   a=$(tcp corp $DC 8443); b=$(tcp hub 10.50.21.10 8080); c=$(tcp guest $WEB 443)/$(tcp guest $DC 8443); res W18 $([ "$a/$b/$c" = open/open/open/closed ]; echo $?) "Firewall lets business through, in both directions" "to DC $a, from DC $b, guest web/DC $c"
 }
 

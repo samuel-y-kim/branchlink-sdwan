@@ -12,3 +12,4 @@
 | 5 | [Final design review](05-fdr.md) | Is it proven and ready to deploy? |
 | 6 | [Sign-off and handover](06-signoff-handover.md) | Has the customer accepted it, and can another team deploy it? |
 | 7 | [Deviations and escalations](07-deviations.md) | What happens when the field differs from the design? |
+| 8 | [Migration plan](../migration-plan.md) | In what order do the sites move, and when do we stop? |
