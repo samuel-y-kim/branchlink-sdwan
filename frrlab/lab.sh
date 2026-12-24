@@ -65,6 +65,11 @@ print(f"{max(b-a-1 for a,b in zip(s,s[1:]))*0.05:.1f}")
 P
 }
 le() { python3 -c "import sys; sys.exit(not float('$1') <= $2)"; echo $?; }
+busy() { # the branch 1 tunnel that carries the test traffic, by packet count
+  local t b=() a m=0 best=none i=0 l=(inet-hub mpls-hub inet-hub2 mpls-hub2)
+  for t in "${l[@]}"; do b+=("$(n br1 cat "/sys/class/net/$t/statistics/tx_packets")"); done
+  n h1 ping -n -q -i 0.02 -c 100 -W 1 $CORE >/dev/null 2>&1
+  for t in "${l[@]}"; do a=$(( $(n br1 cat "/sys/class/net/$t/statistics/tx_packets") - b[i] )); i=$((i+1)); [ $a -gt $m ] && { m=$a; best=$t; }; done; echo "$best"; }
 silent() { local a=-I c; [ "$1" = on ] || a=-D; for c in OUTPUT FORWARD; do n hub iptables $a $c -j DROP; done; }   # hub 1 stops sending, links stay up
 
 tests() {
@@ -74,7 +79,9 @@ tests() {
   x=$(core_next); res R3 $([ "$x" = 10.50.10.4 ]; echo $?) "Core sends replies through hub 1" "next hop $x"
   x=$(ok n h1 ping -c3 -W1 $H2 2>&1 | tail -1); res R4 "$x" "Branch 1 reaches branch 2" "$([ "$x" = 0 ] && echo yes || echo no)"
   v br1 -c 'conf t' -c 'ip route 192.168.77.0/24 blackhole' -c 'router bgp 65211' -c 'address-family ipv4 unicast' -c 'network 192.168.77.0/24' -c 'no neighbor 10.255.1.1 route-map TO-HUB out' >/dev/null
-  sleep 8; x=$(v hub -c 'show bgp ipv4 unicast neighbors 10.255.1.2 received-routes' | grep -c '192\.168\.77\.0'); y=$(hops hub 192.168.77.0/24)
+  for x in $(seq 1 25); do   # eBGP may hold a new announcement for up to 30 s
+    v hub -c 'show bgp ipv4 unicast neighbors 10.255.1.2 received-routes' | grep -q '192\.168\.77\.0' && break; sleep 2; done
+  sleep 2; x=$(v hub -c 'show bgp ipv4 unicast neighbors 10.255.1.2 received-routes' | grep -c '192\.168\.77\.0'); y=$(hops hub 192.168.77.0/24)
   res R5 $([ "$x" -ge 1 ] && { [ -z "$y" ] || [ "$y" = none ]; }; echo $?) "Hub refuses a route the branch does not own" "offered $x, installed ${y:-none}"
   v br1 -c 'conf t' -c 'router bgp 65211' -c 'address-family ipv4 unicast' -c 'neighbor 10.255.1.1 route-map TO-HUB out' -c 'no network 192.168.77.0/24' -c 'exit' -c 'exit' -c 'no ip route 192.168.77.0/24 blackhole' >/dev/null
   # branch 2 loses hub 2: hub 2 now knows branch 2 only through OSPF (tagged) and must not offer it to branch 1
@@ -82,7 +89,7 @@ tests() {
   x=$(v hub2 -c 'show ip route 10.50.22.0/24' | grep -c 'Known via "ospf"'); y=$(hops br1 10.50.22.0/24)
   res R6 $([ "$x" -ge 1 ] && [ -n "$y" ] && [[ $y != *hub2* ]]; echo $?) "Tagged routes do not loop from OSPF into BGP" "hub 2 has it by OSPF: $x, branch 1 uses: $y"
   n br2 ip link set inet-hub2 up; n br2 ip link set mpls-hub2 up; settle
-  x=$(outage n br1 ip link set inet-hub down); res R7 "$(le "$x" 3)" "One link down" "$x s without replies"; n br1 ip link set inet-hub up; settle
+  y=$(busy); x=$(outage n br1 ip link set "$y" down); res R7 "$(le "$x" 3)" "The link carrying the traffic goes down" "$y cut, $x s without replies, then on $(busy)"; n br1 ip link set "$y" up; settle
   x=$(outage silent on); y=$(core_next); res R8 "$([ "$(le "$x" 20)" = 0 ] && [ "$y" = 10.50.10.5 ]; echo $?)" "Hub 1 goes silent, no link-down signal" "$x s without replies, then next hop $y"
   silent off; settle; res R9 $? "Hub 1 returns and is preferred again" "next hop $(core_next)"
   for x in inet-hub mpls-hub inet-hub2 mpls-hub2; do n br1 ip link set $x down; done; sleep 5
