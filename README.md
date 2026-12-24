@@ -38,6 +38,8 @@ probes, rules and route policy automatically.
 | `docs/LLD.md` | Low-level design tables, generated |
 | `docs/test-plan.md` | Acceptance tests with pass criteria |
 | `docs/MOP-001-branch-cutover.md` | Cutover of one branch, with a rollback per step |
+| `docs/phase-2.md` | How to run it on Proxmox, and what is needed first |
+| `lab/`, `scripts/lab.sh` | Deployment and automated acceptance tests |
 | `build/` | Rendered FortiGate configs; pre-shared keys are placeholders |
 | `monitoring/` | Prometheus targets and alerts (rendered), SNMP exporter input |
 | `tests/` | Offline checks: addressing, mirrored tunnels, references, route leaks, failover coverage, guest isolation, NAT scope |
@@ -48,6 +50,6 @@ probes, rules and route policy automatically.
 |---|---|---|
 | 1 | Design, templates, offline tests, MOP, test plan | done |
 | 1b | VLANs, VRFs, NAT, WAN monitoring | done (design) |
-| 2 | Terraform: 3 FortiGate-VMs, transport networks, test hosts. VLAN tests need the CallOps Proxmox host, because Azure does not carry VLAN tags | next |
+| 2 | Three FortiGate-VMs, transports and test hosts on the CallOps Proxmox host (`docs/phase-2.md`) | code written, not run |
 | 3 | Run the test plan, save evidence, fix what the devices reject | open |
 | 4 | Packet captures and a troubleshooting guide from real faults | open |
