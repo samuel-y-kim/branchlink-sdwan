@@ -1,6 +1,6 @@
 # Troubleshooting guide
 
-Work from the bottom up: link, tunnel, route, SD-WAN rule, firewall policy. Written from the design; phase 4 adds captures and real faults.
+Work from the bottom up: link, tunnel, route, SD-WAN rule, firewall policy. Written from the design; sample captures are in [`captures.txt`](captures.txt), and phase 4 adds FortiGate faults.
 
 ## First five commands
 

@@ -1,0 +1,148 @@
+Packet captures and device state from the WAN lab, run 51627067444 (2026-12-24). Text from tcpdump -e -nn, FRR and iproute2.
+The .pcap files are attached to each GitHub Actions run (artifact wan-lab).
+
+=== control
+16:42:10.806736 5e:a0:07:f9:09:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.1.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.1:0, pdu-length: 38
+16:42:10.806911 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.2.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.2:0, pdu-length: 38
+16:42:11.908003 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.2.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.2:0, pdu-length: 38
+16:42:15.809646 5e:a0:07:f9:09:35 > 01:00:5e:00:00:05, ethertype IPv4 (0x0800), length 82: 10.61.1.1 > 224.0.0.5: OSPFv2, Hello, length 48
+16:42:15.809646 5e:a0:07:f9:09:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.1.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.1:0, pdu-length: 38
+16:42:15.809821 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.2.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.2:0, pdu-length: 38
+16:42:16.907369 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:05, ethertype IPv4 (0x0800), length 82: 10.61.1.2 > 224.0.0.5: OSPFv2, Hello, length 48
+16:42:16.908055 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.2.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.2:0, pdu-length: 38
+16:42:20.810106 5e:a0:07:f9:09:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.1.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.1:0, pdu-length: 38
+16:42:20.810244 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.2.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.2:0, pdu-length: 38
+16:42:21.908699 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.2.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.2:0, pdu-length: 38
+16:42:25.813835 5e:a0:07:f9:09:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.1.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.1:0, pdu-length: 38
+16:42:25.813849 5e:a0:07:f9:09:35 > 01:00:5e:00:00:05, ethertype IPv4 (0x0800), length 82: 10.61.1.1 > 224.0.0.5: OSPFv2, Hello, length 48
+16:42:25.813969 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.2.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.2:0, pdu-length: 38
+=== mpls
+16:43:04.622894 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 106: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ICMP echo request, id 3892, seq 1, length 64
+16:43:04.622932 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 102: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ICMP echo reply, id 3892, seq 1, length 64
+16:43:04.828822 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 106: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ICMP echo request, id 3892, seq 2, length 64
+16:43:04.828862 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 102: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ICMP echo reply, id 3892, seq 2, length 64
+16:43:05.036838 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 106: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ICMP echo request, id 3892, seq 3, length 64
+16:43:05.036877 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 102: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ICMP echo reply, id 3892, seq 3, length 64
+=== esp-in-mpls
+16:43:21.668830 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 178: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ESP(spi=0x0275e2d1,seq=0x73), length 136
+16:43:21.668832 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 174: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ESP(spi=0x1eb634b1,seq=0x73), length 136
+16:43:21.668866 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 174: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ESP(spi=0x1eb634b1,seq=0x74), length 136
+16:43:21.668869 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 178: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ESP(spi=0x0275e2d1,seq=0x74), length 136
+16:43:21.912507 12:f8:a9:4a:e8:35 > 01:00:5e:00:00:02, ethertype IPv4 (0x0800), length 84: 10.61.1.2.646 > 224.0.0.2.646: LDP, Label-Space-ID: 10.61.255.2:0, pdu-length: 38
+16:43:22.172868 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 178: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ESP(spi=0x0275e2d1,seq=0x75), length 136
+16:43:22.172872 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 174: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ESP(spi=0x1eb634b1,seq=0x75), length 136
+16:43:22.172905 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 174: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ESP(spi=0x1eb634b1,seq=0x76), length 136
+16:43:22.172908 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 178: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ESP(spi=0x0275e2d1,seq=0x76), length 136
+16:43:22.676864 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 178: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ESP(spi=0x0275e2d1,seq=0x77), length 136
+16:43:22.676868 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 174: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ESP(spi=0x1eb634b1,seq=0x77), length 136
+16:43:22.676901 12:f8:a9:4a:e8:35 > 5e:a0:07:f9:09:35, ethertype MPLS unicast (0x8847), length 174: MPLS (label 80, tc 0, [S], ttl 63) 10.60.2.2 > 10.60.1.2: ESP(spi=0x1eb634b1,seq=0x78), length 136
+16:43:22.676904 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 178: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ESP(spi=0x0275e2d1,seq=0x78), length 136
+16:43:23.101118 5e:a0:07:f9:09:35 > 12:f8:a9:4a:e8:35, ethertype MPLS unicast (0x8847), length 178: MPLS (label 17, tc 0, ttl 63) (label 80, tc 0, [S], ttl 63) 10.60.1.2 > 10.60.2.2: ESP(spi=0x0275e2d1,seq=0x79), length 136
+cut: write error: Broken pipe
+=== vlan
+16:43:25.563342 b6:fc:0a:60:6f:0e > f2:f4:ce:77:41:db, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 10.50.21.10 > 172.16.10.1: ICMP echo request, id 3963, seq 1, length 64
+16:43:25.563460 f2:f4:ce:77:41:db > b6:fc:0a:60:6f:0e, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 172.16.10.1 > 10.50.21.10: ICMP echo reply, id 3963, seq 1, length 64
+16:43:25.765796 b6:fc:0a:60:6f:0e > f2:f4:ce:77:41:db, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 10.50.21.10 > 172.16.10.1: ICMP echo request, id 3963, seq 2, length 64
+16:43:25.765916 f2:f4:ce:77:41:db > b6:fc:0a:60:6f:0e, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 172.16.10.1 > 10.50.21.10: ICMP echo reply, id 3963, seq 2, length 64
+16:43:25.972871 b6:fc:0a:60:6f:0e > f2:f4:ce:77:41:db, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 10.50.21.10 > 172.16.10.1: ICMP echo request, id 3963, seq 3, length 64
+16:43:25.972988 f2:f4:ce:77:41:db > b6:fc:0a:60:6f:0e, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 172.16.10.1 > 10.50.21.10: ICMP echo reply, id 3963, seq 3, length 64
+16:43:26.180819 b6:fc:0a:60:6f:0e > f2:f4:ce:77:41:db, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 10.50.21.10 > 172.16.10.1: ICMP echo request, id 3963, seq 4, length 64
+16:43:26.180938 f2:f4:ce:77:41:db > b6:fc:0a:60:6f:0e, ethertype 802.1Q (0x8100), length 102: vlan 10, p 0, ethertype IPv4 (0x0800), 172.16.10.1 > 10.50.21.10: ICMP echo reply, id 3963, seq 4, length 64
+16:43:26.184145 76:c4:c3:28:9b:a1 > f2:f4:ce:77:41:db, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 10.50.121.10 > 172.16.10.1: ICMP echo request, id 3964, seq 1, length 64
+16:43:26.184227 f2:f4:ce:77:41:db > 76:c4:c3:28:9b:a1, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 172.16.10.1 > 10.50.121.10: ICMP echo reply, id 3964, seq 1, length 64
+16:43:26.388801 76:c4:c3:28:9b:a1 > f2:f4:ce:77:41:db, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 10.50.121.10 > 172.16.10.1: ICMP echo request, id 3964, seq 2, length 64
+16:43:26.388918 f2:f4:ce:77:41:db > 76:c4:c3:28:9b:a1, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 172.16.10.1 > 10.50.121.10: ICMP echo reply, id 3964, seq 2, length 64
+16:43:26.596857 76:c4:c3:28:9b:a1 > f2:f4:ce:77:41:db, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 10.50.121.10 > 172.16.10.1: ICMP echo request, id 3964, seq 3, length 64
+16:43:26.596976 f2:f4:ce:77:41:db > 76:c4:c3:28:9b:a1, ethertype 802.1Q (0x8100), length 102: vlan 20, p 0, ethertype IPv4 (0x0800), 172.16.10.1 > 10.50.121.10: ICMP echo reply, id 3964, seq 3, length 64
+cut: write error: Broken pipe
+=== nat-company
+=== nat-guest
+16:44:43.718265 aa:87:47:bc:b7:f7 > 5a:38:4e:b4:14:1a, ethertype IPv4 (0x0800), length 98: 203.0.113.10 > 198.51.100.10: ICMP echo request, id 4049, seq 1, length 64
+16:44:43.924838 aa:87:47:bc:b7:f7 > 5a:38:4e:b4:14:1a, ethertype IPv4 (0x0800), length 98: 203.0.113.10 > 198.51.100.10: ICMP echo request, id 4049, seq 2, length 64
+16:44:44.132870 aa:87:47:bc:b7:f7 > 5a:38:4e:b4:14:1a, ethertype IPv4 (0x0800), length 98: 203.0.113.10 > 198.51.100.10: ICMP echo request, id 4049, seq 3, length 64
+=== steering decisions, branch
+1798130585.5 voice -> mpls
+1798130585.5 business -> inet
+1798130693.5 voice -> inet
+1798130703.0 voice -> mpls
+1798130713.6 business -> mpls
+=== steering decisions, hub
+1798130585.5 voice -> mpls
+1798130585.5 business -> inet
+1798130685.9 voice -> inet
+1798130704.5 voice -> mpls
+1798130713.6 business -> mpls
+6838255463,
+=== P label table
+ Inbound Label  Type  Nexthop    Outbound Label  
+ ------------------------------------------------
+ 16             LDP   10.61.1.1  implicit-null   
+ 17             LDP   10.61.2.1  implicit-null   
+
+=== pe1 customer VRF
+Codes: K - kernel route, C - connected, S - static, R - RIP,
+       O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,
+       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,
+       f - OpenFabric,
+       > - selected route, * - FIB route, q - queued, r - rejected, b - backup
+       t - trapped, o - offload failure
+
+VRF CUST:
+C>* 10.60.1.0/30 is directly connected, ce, 00:03:52
+B>  10.60.2.0/30 [20/0] via 10.61.255.3 (vrf default) (recursive), label 80, weight 1, 00:02:56
+  *                       via 10.61.1.2, core (vrf default), label 17/80, weight 1, 00:02:56
+=== pe1 vpnv4
+BGP table version is 1, local router ID is 10.61.255.1, vrf id 0
+Default local pref 100, local AS 64999
+Status codes:  s suppressed, d damped, h history, * valid, > best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, < announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+   Network          Next Hop            Metric LocPrf Weight Path
+Route Distinguisher: 64999:1
+*> 10.60.1.0/30     0.0.0.0@4<               0         32768 ?
+    UN=0.0.0.0 EC{64999:100} label=80 type=bgp, subtype=5
+Route Distinguisher: 64999:2
+*>i10.60.2.0/30     10.61.255.3              0    100      0 ?
+    UN=10.61.255.3 EC{64999:100} label=80 type=bgp, subtype=0
+
+Displayed  2 routes and 2 total paths
+=== spanning tree, sw2
+2: up1@up2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state forwarding priority 32 cost 2 
+3: up2@a-corp: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state blocking priority 32 cost 2 
+4: a-corp@up1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state forwarding priority 32 cost 2 
+5: a-voice@up1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state forwarding priority 32 cost 2 
+6: a-guest@up1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state forwarding priority 32 cost 2 
+=== vlans, sw2
+port              vlan-id  
+up1               10
+                  20
+                  30
+up2               10
+                  20
+                  30
+a-corp            10 PVID Egress Untagged
+a-voice           20 PVID Egress Untagged
+a-guest           30 PVID Egress Untagged
+br0               1 PVID Egress Untagged
+=== QoS, br port3
+class htb 1:10 parent 1:1 prio 0 rate 2Mbit ceil 10Mbit burst 1600b cburst 1600b 
+ Sent 1580322 bytes 5061 pkt (dropped 0, overlimits 0 requeues 0) 
+ backlog 0b 0p requeues 0
+ lended: 5061 borrowed: 0 giants: 0
+ tokens: 80375 ctokens: 16075
+
+class htb 1:1 root rate 10Mbit ceil 10Mbit burst 1600b cburst 1600b 
+ Sent 19025324 bytes 19516 pkt (dropped 0, overlimits 6009 requeues 0) 
+ backlog 0b 0p requeues 0
+ lended: 6009 borrowed: 0 giants: 0
+ tokens: 16438 ctokens: 16438
+
+class htb 1:20 parent 1:1 prio 1 rate 5Mbit ceil 10Mbit burst 1600b cburst 1600b 
+ Sent 17445002 bytes 14455 pkt (dropped 30611, overlimits 8231 requeues 0) 
+ backlog 0b 0p requeues 0
+ lended: 8446 borrowed: 6009 giants: 0
+ tokens: 32188 ctokens: 16438
+

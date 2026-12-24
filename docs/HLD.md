@@ -64,7 +64,7 @@ honours them, which must be confirmed per carrier.
 - Both hubs are in one data center. A second site would remove that risk.
 - One FortiGate per branch. Critical branches need an HA pair.
 - If only one branch loses hub 1, replies to it can use the wrong hub until BGP withdraws the routes (up to 15 s).
-- `mpls` is a second subnet that stands in for a private WAN. No provider MPLS or label switching is involved.
+- `mpls` is a second subnet that stands in for a private WAN. The WAN lab (`docs/wan-lab-results.md`) runs a real MPLS VPN instead.
 - VLAN tags do not pass between Azure VMs. The segment tests need a host that carries tagged frames, such as the CallOps Proxmox host.
 - Local breakout allows only DNS and web traffic, without deep inspection.
 - Pre-shared keys. Production should use certificates.

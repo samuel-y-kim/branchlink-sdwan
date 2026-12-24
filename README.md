@@ -10,20 +10,11 @@ It follows the method of [callops-lab](https://github.com/samuel-y-kim/callops-l
 evidence per requirement). callops-lab covers the data center and clouds; this project covers the WAN between sites.
 
 **Status: designed and checked offline. Not yet run on FortiGates.** Phase 2 deploys it; until then nothing here is a
-FortiGate result. What has been tested: the BGP and OSPF policy on real FRR routers (`docs/routing-lab-results.md`), and failover paths in a
-simulation of the configs (`docs/simulation.md`).
+FortiGate result. What has been tested, on Linux and FRR: the BGP and OSPF policy
+([11 of 11](docs/routing-lab-results.md)), and MPLS, IPsec, VLANs, spanning tree, VRF, NAT, QoS and link steering ([15 of 15](docs/wan-lab-results.md)).
+Failover paths are also [simulated](docs/simulation.md) from the configs.
 
-```mermaid
-flowchart LR
-  DC["DC core<br/>OSPF area 0"] --- HUB["hub 1 (preferred)<br/>AS 65210"]
-  DC --- HUB2["hub 2 (standby)<br/>AS 65210"]
-  HUB2 <-.->|"inet + mpls"| BR1
-  HUB2 <-.->|"inet + mpls"| BR2
-  HUB <-->|"inet: IPsec + eBGP"| BR1["br1<br/>AS 65211"]
-  HUB <-->|"mpls (simulated): IPsec + eBGP"| BR1
-  HUB <-->|"inet: IPsec + eBGP"| BR2["br2<br/>AS 65212"]
-  HUB <-->|"mpls (simulated): IPsec + eBGP"| BR2
-```
+![Topology: data center core, two hubs, internet and MPLS provider, two branches with three VLANs each](docs/topology.png)
 
 ## Use
 
@@ -42,11 +33,16 @@ probes, rules and route policy automatically.
 
 | File | What it is |
 |---|---|
+| `docs/BranchLink_SD-WAN.pptx` | Slides |
 | `docs/HLD.md` | High-level design: requirements, decisions and reasons |
 | `docs/LLD.md` | Low-level design tables, generated |
 | `docs/test-plan.md` | Acceptance tests with pass criteria |
 | `docs/MOP-001-branch-cutover.md` | Cutover of one branch, with a rollback per step |
 | `simulate.py`, `docs/simulation.md` | Failure simulation: every combination of up to three failures, from the real configs |
+| `docs/customer/` | Discovery, SOW review, capacity plan, PDR, FDR, sign-off, handover and deviations, for a **fictional** customer |
+| `docs/captures.txt` | Packet captures from the WAN lab: MPLS labels, ESP, VLAN tags, NAT |
+| `vendors/` | The same design translated to Cisco Catalyst SD-WAN and Juniper SSR. On paper only |
+| `frrlab/wan.sh` | WAN lab: MPLS VPN, IPsec, switching, NAT, QoS, link steering |
 | `frrlab/` | Free routing lab: the BGP and OSPF policy from the configs on real FRR routers, with measured failover |
 | `docs/phase-2.md` | How to run it on Proxmox, and what is needed first |
 | `lab/`, `scripts/lab.sh` | Deployment and automated acceptance tests |
@@ -61,6 +57,7 @@ probes, rules and route policy automatically.
 | 1 | Design, templates, offline tests, MOP, test plan | done |
 | 1b | VLANs, VRFs, NAT, WAN monitoring, second hub | done (design) |
 | 1c | Failure simulation, free routing lab on FRR | done: 0 problems in 299 states, 11 of 11 lab tests ([results](docs/routing-lab-results.md)) |
+| 1d | WAN lab, customer documents, vendor translations | done |
 | 2 | Three FortiGate-VMs, transports and test hosts on the CallOps Proxmox host (`docs/phase-2.md`) | code written, not run |
 | 3 | Run the test plan, save evidence, fix what the devices reject | open |
 | 4 | Troubleshooting guide (`docs/troubleshooting.md`) | written; captures and real faults open |
